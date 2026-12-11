@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>First-to-Chope</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chope">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f9e64c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --yellow:#f9e64c; --cream:#fdf3a6; --pale:#fffbe3; --edge:#efe3a0;
+    --ink:#1e1e1e; --muted:#6b6650; --red:#c8281c; --green:#17703f;
+    --r:18px; --pad:24px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--pale); }
+  body { margin:0; font: 500 15px/1.5 Montserrat, system-ui, -apple-system, sans-serif; color:var(--ink);
+         background: linear-gradient(180deg, var(--cream) 0, #fdf6c4 520px, var(--pale) 1100px) no-repeat; min-height:100vh;
+         -webkit-font-smoothing: antialiased; }
+  button, input, textarea { font-family: inherit; color: inherit; }
+  a { color: inherit; }
+
+  header { background: var(--yellow); padding: calc(14px + env(safe-area-inset-top)) 20px 14px; }
+  .brand { max-width: 600px; margin: 0 auto; display:flex; align-items:center; gap:12px; font-weight:800; font-size:17px; }
+  .badge { width:44px; height:44px; border-radius:50%; background:#fff; display:grid; place-items:center; font-weight:800; font-size:15px;
+           box-shadow: inset 0 0 0 6px var(--yellow), 0 0 0 3px #fff; }
+
+  main { max-width: 600px; margin: 0 auto; padding: 28px 16px 8px; display:flex; flex-direction:column; gap:16px; }
+  h1 { font-size: 32px; line-height:1.1; font-weight:800; margin: 0 0 8px; letter-spacing:-.02em; }
+
+  .card { background:#fff; border-radius:var(--r); padding:var(--pad); box-shadow: 0 1px 2px rgba(60,50,0,.05), 0 8px 24px rgba(120,100,0,.07); }
+  .card.soft { background: var(--pale); border:1px solid var(--edge); box-shadow:none; }
+  .card h2 { font-size:18px; font-weight:800; margin:0 0 16px; letter-spacing:-.01em; }
+  .eyebrow { font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+
+  #drop { text-align:center; padding:36px var(--pad); border:2px dashed #e6d24a; background:var(--pale); box-shadow:none; cursor:pointer; transition: background .15s; }
+  #drop:hover, #drop.over { background:#fff6bd; }
+  #drop.busy { pointer-events:none; }
+  .drop-title { font-size:19px; font-weight:800; }
+  .drop-sub { color:var(--muted); font-size:14px; margin-top:6px; }
+  .spin { width:28px; height:28px; border-radius:50%; border:3px solid var(--edge); border-top-color:var(--ink); margin:0 auto 14px; animation: sp .8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .ref { font-size:30px; font-weight:800; letter-spacing:.05em; line-height:1.1; margin-top:2px; }
+  .route { display:flex; align-items:center; gap:10px; font-size:20px; font-weight:800; margin-top:14px; }
+  .route:empty { display:none; }
+  .route .arrow { color:var(--muted); font-weight:600; }
+  .facts { display:grid; grid-template-columns: auto 1fr; gap:8px 18px; margin:16px 0 0; font-size:15px; }
+  .facts:empty { display:none; }
+  .facts dt { color:var(--muted); font-weight:600; }
+  .facts dd { margin:0; font-weight:600; }
+  .facts dd.names { line-height:1.45; }
+
+  .opens { background:var(--yellow); border-radius:14px; padding:16px 18px; margin-top: 24px; }
+  .opens .t { font-size:22px; font-weight:800; margin-top:2px; line-height:1.25; }
+  .opens .c { font-variant-numeric: tabular-nums; font-size:14px; font-weight:600; margin-top:4px; }
+
+  .pill { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; border:0; border-radius:999px; background:var(--ink); color:#fff;
+          font-weight:700; font-size:17px; padding:17px 20px; cursor:pointer; }
+  .pill:disabled { opacity:.35; cursor:default; }
+  .textbtn { display:inline-block; background:none; border:0; padding:0; font-weight:700; font-size:14px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; text-align:left; line-height:1.4; }
+  .actions { display:flex; flex-direction:column; align-items:center; gap:16px; margin-top:24px; }
+  .actions .textbtn { text-align:center; }
+  .edit-row { margin-top:14px; }
+
+  #fields { margin-top:20px; padding-top:20px; border-top:1px solid var(--edge); display:flex; flex-direction:column; gap:20px; }
+  .field label { display:block; font-size:13px; font-weight:600; margin-bottom:2px; }
+  .u { width:100%; border:0; border-bottom:1.5px solid var(--ink); padding:8px 0 10px; font-weight:600; font-size:18px; background:transparent; border-radius:0; }
+  .u:focus { outline:none; border-bottom-width:2.5px; padding-bottom:9px; }
+  textarea.u { font-size:16px; line-height:1.5; resize:vertical; min-height:60px; }
+
+  .notice { border-radius:12px; padding:14px 16px; font-size:14px; line-height:1.5; background:#fff; border-left:4px solid var(--ink); }
+  .card .notice { background: var(--pale); }
+  .notice.ok { border-left-color: var(--green); }
+  .notice.err { border-left-color: var(--red); }
+  .stack:empty { display:none; }
+  .stack { display:flex; flex-direction:column; gap:12px; }
+  #flightMsg { margin-top:18px; }
+
+  .win { background:var(--ink); color:#fff; border-radius:var(--r); padding:20px 22px; display:flex; gap:16px; align-items:center; }
+  .win .bolt { font-size:28px; line-height:1; }
+  .win .h { font-size:18px; font-weight:800; }
+  .win .s { font-size:14px; opacity:.8; margin-top:4px; line-height:1.45; }
+
+  .run { padding:18px 0; border-top:1px solid var(--edge); }
+  .run:first-child { padding-top:0; border-top:0; }
+  .run:last-child { padding-bottom:0; }
+  .run-head { display:flex; align-items:center; gap:10px; }
+  .run-ref { font-size:18px; font-weight:800; letter-spacing:.04em; }
+  .chip { font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; background:#f3eecf; white-space:nowrap; }
+  .chip.done { background:#d8f0e1; color:var(--green); }
+  .chip.failed, .chip.missed { background:#fbe1de; color:var(--red); }
+  .chip.live { background:var(--ink); color:#fff; }
+  .x { margin-left:auto; width:32px; height:32px; border-radius:50%; border:0; background:#f3eecf; font-size:14px; line-height:1; cursor:pointer; flex:none; }
+  .x:hover { background:#ebe3b8; }
+  .run-line { font-weight:600; margin-top:8px; }
+  .run-meta { color:var(--muted); font-size:14px; margin-top:4px; line-height:1.45; }
+  .fast { font-size:14px; font-weight:700; color:var(--green); margin-top:8px; }
+  .run-actions { display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:12px; }
+  .run-actions .textbtn { font-size:13px; }
+  details { margin-top:10px; font-size:12px; color:var(--muted); }
+  details summary { cursor:pointer; font-weight:600; }
+  details pre { white-space:pre-wrap; margin:8px 0 0; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+  .empty { color:var(--muted); margin:0; }
+
+  ol.steps { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:10px; }
+  ol.steps li { padding-left:4px; }
+  .code { display:inline-block; font: 600 13px ui-monospace, Menlo, monospace; background:#fff; border:1px solid var(--edge); padding:3px 9px; border-radius:7px; user-select:all; margin-top:4px; }
+  .fine { color:var(--muted); font-size:13px; line-height:1.5; margin:16px 0 0; }
+  .phone { display:flex; gap:18px; align-items:center; }
+  .phone svg { width:112px; height:112px; flex:none; background:#fff; border-radius:10px; padding:6px; }
+  .pin { font-size:20px; font-weight:800; letter-spacing:.14em; }
+
+  footer { text-align:center; font-size:13px; color:var(--muted); padding: 28px 0 calc(28px + env(safe-area-inset-bottom)); }
+  footer b { color:var(--ink); }
+  [hidden] { display:none !important; }
+  @media (min-width:700px) { main { padding-top:40px; } h1 { font-size:38px; } }
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="badge">#1</div>First-to-Chope</div></header>
+
+<main>
+  <h1>Standby,<br>first in line.</h1>
+
+  <div id="win" hidden></div>
+
+  <div id="drop" class="card" role="button" tabindex="0">
+    <div id="dropIdle"><div class="drop-title">Upload booking confirmation</div><div class="drop-sub" id="dropHint">Drop a screenshot or PDF, or click to&nbsp;choose</div></div>
+    <div id="dropBusy" hidden><div class="spin"></div><div class="drop-title">Reading your confirmation…</div><div class="drop-sub">This takes a few seconds</div></div>
+  </div>
+  <input type="file" id="file" accept="image/*,.pdf" hidden>
+  <div id="parseMsg" class="stack"></div>
+
+  <section class="card" id="flightCard" hidden>
+    <div class="eyebrow">Booking reference</div>
+    <div class="ref" id="sRef">——</div>
+    <div class="route" id="sRoute"></div>
+    <dl class="facts" id="sFacts"></dl>
+    <div class="edit-row"><button class="textbtn" id="editBtn">Edit details</button></div>
+
+    <div id="fields" hidden>
+      <div class="field"><label for="ref">Booking reference</label><input class="u" id="ref" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div class="field"><label for="origin">Departing airport</label><input class="u" id="origin" maxlength="3" autocapitalize="characters" placeholder="SIN" spellcheck="false"></div>
+      <div class="field"><label for="dep">Departure (airport time)</label><input class="u" id="dep" type="datetime-local"></div>
+      <div class="field"><label for="pax">Passengers, one per line</label><textarea class="u" id="pax" rows="2"></textarea></div>
+    </div>
+
+    <div class="opens" id="opens" hidden>
+      <div class="eyebrow" style="color:var(--ink)">Queue opens</div>
+      <div class="t" id="opensT"></div>
+      <div class="c" id="countdown"></div>
+    </div>
+
+    <div class="actions">
+      <button class="pill" id="armBtn" disabled>Chope it for me <span aria-hidden="true">→</span></button>
+      <button class="textbtn" id="checkBtn">Or chope it yourself on Scoot's site</button>
+    </div>
+    <div id="flightMsg" class="stack"></div>
+  </section>
+
+  <section class="card">
+    <h2>Your chopes</h2>
+    <div id="jobsMsg" class="stack" style="margin-bottom:16px"></div>
+    <div id="jobs"><p class="empty">Nothing yet. Upload a confirmation to start.</p></div>
+  </section>
+
+  <section class="card soft">
+    <h2>Alerts on your iPhone</h2>
+    <ol class="steps">
+      <li>Install the free <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">ntfy</a> app and allow notifications.</li>
+      <li>Tap <b>+</b> and subscribe to<br><span class="code" id="topic">…</span><br>Leave <b>Use another server</b> off.</li>
+      <li><button class="textbtn" id="testAlert">Send a test alert</button></li>
+    </ol>
+    <p class="fine">You'll get a heads-up 1 day, 1 hour and 5 minutes before each chope, each one after a real check, then the result. If the 5-minute one doesn't arrive, chope it yourself.</p>
+    <p class="fine" id="power" hidden></p>
+  </section>
+
+  <section class="card soft">
+    <h2>Test it with the lid shut</h2>
+    <ol class="steps">
+      <li>Tap <b>Start a 10-minute test</b> below.</li>
+      <li>Shut the laptop lid (keep it plugged in or charged, and near Wi-Fi it knows).</li>
+      <li>In about 10 minutes you should get <b>"✅ Lid-shut test passed"</b> on your iPhone. It wakes the Mac, loads Scoot's page and fills the form with a dummy reference, but presses nothing.</li>
+    </ol>
+    <div style="margin-top:16px"><button class="textbtn" id="testRun">Start a 10-minute test</button></div>
+    <div id="testMsg" class="stack" style="margin-top:14px"></div>
+  </section>
+
+  <section class="card soft" id="phoneCard" hidden></section>
+</main>
+<footer>Built by <b>Norman</b></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SITE = 'https://chopemyseat.flyscoot.com/home';
+const ACTIVE = ['waiting','warming','armed','continuing'];
+let opensUtc = null;
+let extra = { flight_no:'', destination:null, passengers:[] };
+
+const asDate = iso => new Date(iso.length === 16 ? iso + ':00' : iso);
+const time = d => d.toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' }).replace(/\s/g, '\u00a0');
+const dateShort = d => d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short' });
+const dateLong = d => d.toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year:'numeric' });
+const when = d => `${dateShort(d)},\u00a0${time(d)}`;
+const fno = s => s ? s.replace(/^([A-Z0-9]{2})(\d+)$/, '$1 $2') : '';
+const routeTxt = f => f.destination ? `${esc(f.origin)} → ${esc(f.destination)}` : esc(f.origin);
+function left(ms) {
+  let s = Math.round(ms / 1000);
+  if (s <= 0) return 'Open now';
+  const d = Math.floor(s / 86400); s %= 86400;
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return 'in ' + (d ? `${d} day${d > 1 ? 's' : ''}, ` : '') + [h, m, sec].map(n => String(n).padStart(2, '0')).join(':');
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || 'Something went wrong. Try again.');
+  return body;
+}
+const notice = (el, html, kind = '') => { $(el).innerHTML = html ? `<div class="notice ${kind}">${html}</div>` : ''; };
+
+function current() {
+  return { booking_ref: $('ref').value.trim().toUpperCase(), origin: $('origin').value.trim().toUpperCase(), departure_local: $('dep').value, ...extra };
+}
+const flightBody = () => JSON.stringify(current());
+
+function renderSummary() {
+  const f = current();
+  $('sRef').textContent = f.booking_ref || '——';
+  $('sRoute').innerHTML = f.origin ? `<span>${esc(f.origin)}</span>${f.destination ? `<span class="arrow">→</span><span>${esc(f.destination)}</span>` : ''}` : '';
+  const rows = [];
+  if (f.flight_no) rows.push(['Flight', esc(fno(f.flight_no))]);
+  if (f.departure_local) { const d = asDate(f.departure_local); rows.push(['Date', dateLong(d)], ['Departs', time(d)]); }
+  if (f.passengers.length) rows.push([f.passengers.length > 1 ? 'Passengers' : 'Passenger', f.passengers.map(esc).join('<br>'), 'names']);
+  $('sFacts').innerHTML = rows.map(([k, v, c]) => `<dt>${k}</dt><dd class="${c || ''}">${v}</dd>`).join('');
+}
+
+async function refreshWindow() {
+  renderSummary();
+  const f = current();
+  $('armBtn').disabled = !(f.booking_ref.length === 6 && f.origin.length === 3 && f.departure_local);
+  if (f.origin.length !== 3 || !f.departure_local) { $('opens').hidden = true; return; }
+  try {
+    const w = await api('/api/window', { method:'POST', headers:{'Content-Type':'application/json'}, body: flightBody() });
+    opensUtc = new Date(w.queue_opens_utc);
+    $('opensT').textContent = when(opensUtc);
+    $('opens').hidden = false; notice('flightMsg', ''); tick();
+  } catch (e) { $('opens').hidden = true; notice('flightMsg', esc(e.message), 'err'); }
+}
+function tick() { if (opensUtc) $('countdown').textContent = left(opensUtc - Date.now()); }
+
+function showFields(on) { $('fields').hidden = !on; $('editBtn').textContent = on ? 'Done editing' : 'Edit details'; }
+
+function busy(on) { $('drop').classList.toggle('busy', on); $('dropIdle').hidden = on; $('dropBusy').hidden = !on; }
+async function upload(file) {
+  notice('parseMsg', ''); busy(true);
+  const fd = new FormData(); fd.append('file', file);
+  try {
+    const { flights } = await api('/api/parse', { method:'POST', body: fd });
+    const f = flights[0];
+    $('ref').value = f.booking_ref; $('origin').value = f.origin; $('dep').value = f.departure_local;
+    extra = { flight_no: f.flight_no, destination: f.destination, passengers: f.passengers || [] };
+    $('pax').value = extra.passengers.join('\n');
+    showFields(false);
+    if (flights.length > 1) notice('parseMsg', `This confirmation has ${flights.length} flights. Showing the first one. Use <b>Edit details</b> for another.`);
+  } catch (e) {
+    notice('parseMsg', esc(e.message), 'err');
+    extra = { flight_no:'', destination:null, passengers:[] }; $('pax').value = '';
+    showFields(true);
+  } finally {
+    busy(false);
+    $('flightCard').hidden = false; refreshWindow();
+    $('flightCard').scrollIntoView({ behavior:'smooth', block:'start' });
+  }
+}
+$('drop').onclick = () => $('file').click();
+$('drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+$('file').onchange = e => { e.target.files[0] && upload(e.target.files[0]); e.target.value = ''; };
+['dragover','dragenter'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(t => $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]));
+document.addEventListener('paste', e => { const f = [...e.clipboardData.files][0]; if (f) upload(f); });
+
+$('editBtn').onclick = () => showFields($('fields').hidden);
+['ref','origin'].forEach(id => $(id).addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); refreshWindow(); }));
+$('dep').addEventListener('change', refreshWindow);
+$('pax').addEventListener('input', () => { extra.passengers = $('pax').value.split('\n').map(x => x.trim()).filter(Boolean); renderSummary(); });
+
+$('armBtn').onclick = async () => {
+  $('armBtn').disabled = true;
+  try {
+    await api('/api/arm', { method:'POST', headers:{'Content-Type':'application/json'}, body: flightBody() });
+    $('flightCard').hidden = true; opensUtc = null;
+    notice('parseMsg', "<b>All set.</b> You can close this now. You'll get heads-ups on your phone, and it'll chope on the dot.", 'ok');
+    loadJobs();
+  } catch (e) { notice('flightMsg', esc(e.message), 'err'); $('armBtn').disabled = false; }
+};
+
+// On the Mac: opens Scoot's page in Chrome with the ref and airport already
+// filled in. On the phone (another site's boxes can't be filled from there),
+// it copies the ref and opens the site.
+async function manual(ref, origin, opensIso, target) {
+  const at = opensIso ? ` at <b>${when(new Date(opensIso))}</b>` : '';
+  const onMac = ['127.0.0.1', 'localhost'].includes(location.hostname);
+  const r = !onMac ? { ok:false } : await api('/api/open-filled', { method:'POST', headers:{'Content-Type':'application/json'},
+                       body: JSON.stringify({ booking_ref: ref, origin }) }).catch(() => ({ ok:false }));
+  if (r.ok) {
+    notice(target, `Opening Scoot's page in Chrome with <b>${esc(ref)}</b> and <b>${esc(origin)}</b> filled in. Tap <b>Retrieve Booking</b> yourself${at}.`, 'ok');
+    return;
+  }
+  window.open(SITE, '_blank', 'noopener');
+  try { await navigator.clipboard.writeText(ref); } catch (e) {}
+  notice(target, `Booking reference <b>${esc(ref)}</b> is copied. On Scoot's page, paste it, choose <b>${esc(origin)}</b>, then tap Retrieve Booking${at}.`, 'ok');
+}
+$('checkBtn').onclick = () => manual(current().booking_ref, current().origin, opensUtc && opensUtc.toISOString(), 'flightMsg');
+
+const LABEL = { waiting:'Scheduled', warming:'Getting ready', armed:'Ready', continuing:'Choping…',
+  done:'Done', failed:"Didn't work", missed:'Missed', cancelled:'Cancelled' };
+
+async function loadJobs() {
+  const jobs = await api('/api/jobs').catch(() => null);
+  if (!jobs) return;
+  renderWin(jobs);
+  if (!jobs.length) { $('jobs').innerHTML = '<p class="empty">Nothing yet. Upload a confirmation to start.</p>'; return; }
+  const isLive = j => ACTIVE.includes(j.status);
+  jobs.sort((a, b) => (isLive(b) - isLive(a)) ||
+    (isLive(a) ? a.window.queue_opens_utc.localeCompare(b.window.queue_opens_utc) : b.window.queue_opens_utc.localeCompare(a.window.queue_opens_utc)));
+  const open = new Set([...document.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  $('jobs').innerHTML = jobs.map(j => {
+    const f = j.flight, opens = new Date(j.window.queue_opens_utc);
+    const live = ['warming','armed','continuing'].includes(j.status);
+    const chip = j.test && j.status === 'done' ? 'Test passed' : j.status === 'done' && j.queue_number ? `Queue #${esc(j.queue_number)}` : (LABEL[j.status] || esc(j.status));
+    const dep = f.departure_local ? asDate(f.departure_local) : null;
+    const line = j.test ? 'Lid-shut test · nothing is pressed' : [fno(f.flight_no), routeTxt(f), dep ? when(dep) : ''].filter(Boolean).join(' · ');
+    const pax = (f.passengers || []).map(esc).join(', ');
+    const qline = j.test ? (j.status === 'waiting' ? `Runs ${when(opens)} · ${left(opens - Date.now())}` : `Ran ${when(opens)}`)
+      : (j.status === 'waiting' ? `Queue opens ${when(opens)} · ${left(opens - Date.now())}` : `Queue opened ${when(opens)}`);
+    const canHand = !j.test && ['waiting','failed','missed','cancelled'].includes(j.status);
+    return `<div class="run">
+      <div class="run-head"><span class="run-ref">${esc(f.booking_ref)}</span>
+        <span class="chip ${esc(j.status)} ${live ? 'live' : ''}">${chip}</span>
+        <button class="x" aria-label="${ACTIVE.includes(j.status) ? 'Cancel' : 'Remove'}" title="${ACTIVE.includes(j.status) ? 'Cancel' : 'Remove'}" data-x="${esc(j.id)}" data-active="${ACTIVE.includes(j.status)}">✕</button></div>
+      <div class="run-line">${line}</div>
+      ${pax ? `<div class="run-meta">${pax}</div>` : ''}
+      <div class="run-meta">${qline}</div>
+      ${j.status === 'done' && j.after_open_ms != null && !j.test ? `<div class="fast">⚡ Sent ${(j.after_open_ms / 1000).toFixed(3)}s after the queue opened</div>` : ''}
+      ${j.status === 'waiting' && !j.reminder && j.reminder_msg ? `<div class="run-meta">Reminder: ${esc(j.reminder_msg)}</div>` : ''}
+      ${j.message && !['waiting','done'].includes(j.status) ? `<div class="run-meta">${esc(j.message)}</div>` : ''}
+      ${((j.status === 'waiting' && !j.test) || canHand) ? `<div class="run-actions">
+        ${j.status === 'waiting' && !j.test ? `<button class="textbtn" data-rem="${esc(j.id)}">Add to Reminders</button>` : ''}
+        ${canHand ? `<button class="textbtn" data-manual="${esc(f.booking_ref)}|${esc(f.origin)}|${esc(j.window.queue_opens_utc)}">Chope it yourself</button>` : ''}
+      </div>` : ''}
+      ${j.log && j.log.length ? `<details data-id="${esc(j.id)}" ${open.has(j.id) ? 'open' : ''}><summary>Activity</summary><pre>${esc(j.log.join('\n'))}</pre></details>` : ''}
+    </div>`;
+  }).join('');
+  document.querySelectorAll('[data-manual]').forEach(b => b.onclick = () => manual(...b.dataset.manual.split('|'), 'jobsMsg'));
+  document.querySelectorAll('[data-rem]').forEach(b => b.onclick = async () => {
+    b.textContent = 'Adding…';
+    const r = await api(`/api/jobs/${b.dataset.rem}/reminder`, { method:'POST' }).catch(e => ({ ok:false, message:e.message }));
+    notice('jobsMsg', r.ok ? 'Added to your Reminders. It syncs to your iPhone through iCloud.' : esc(r.message), r.ok ? 'ok' : 'err');
+    loadJobs();
+  });
+  document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => removeJob(b.dataset.x, b.dataset.active === 'true'));
+}
+
+function renderWin(jobs) {
+  const recent = jobs.filter(j => j.status === 'done' && !j.test && Date.now() - new Date(j.window.queue_opens_utc) < 7 * 864e5)
+                     .sort((a, b) => b.window.queue_opens_utc.localeCompare(a.window.queue_opens_utc))[0];
+  $('win').hidden = !recent;
+  if (!recent) return;
+  const f = recent.flight;
+  const secs = recent.after_open_ms != null ? `${(recent.after_open_ms / 1000).toFixed(3)} seconds` : 'moments';
+  $('win').innerHTML = `<div class="win"><span class="bolt">⚡</span><div>
+    <div class="h">Choped! ${recent.queue_number ? 'Queue #' + esc(recent.queue_number) : "You're in the queue"}</div>
+    <div class="s">${esc(f.booking_ref)} · ${[fno(f.flight_no), routeTxt(f)].filter(Boolean).join(' · ')}<br>Sent ${secs} after opening. Faster than any finger.</div>
+  </div></div>`;
+}
+
+async function removeJob(id, active) {
+  if (active && !confirm('Cancel this chope?')) return;
+  await api(`/api/jobs/${id}`, { method:'DELETE' }).catch(() => {});
+  loadJobs();
+}
+
+if (matchMedia('(pointer: coarse)').matches) $('dropHint').textContent = 'Tap to pick a screenshot from Photos';
+api('/api/setup').then(st => {
+  $('topic').textContent = st.ntfy_topic;
+  if (st.is_mac) {
+    $('power').hidden = false;
+    $('power').textContent = st.power_ready
+      ? '✓ Your Mac wakes itself before each chope, even asleep with the lid shut.'
+      : "Your Mac can't wake itself yet. Run Start First-to-Chope again and allow it.";
+  }
+}).catch(() => {});
+$('testRun').onclick = async () => {
+  try {
+    const r = await api('/api/test-run', { method:'POST' });
+    notice('testMsg', `Test scheduled for <b>${when(new Date(r.window.queue_opens_utc))}</b>. Shut the lid now and wait for the alert on your iPhone.`, 'ok');
+    loadJobs();
+  } catch (e) { notice('testMsg', esc(e.message), 'err'); }
+};
+$('testAlert').onclick = async () => {
+  const r = await api('/api/test-alert', { method:'POST' }).catch(e => ({ ok:false, message:String(e) }));
+  $('testAlert').textContent = r.ok ? 'Sent. Check your iPhone now.' : r.message;
+};
+
+api('/api/phone').then(p => {
+  if (!p.enabled) return;
+  $('phoneCard').hidden = false;
+  $('phoneCard').innerHTML = `<h2>Use it on your iPhone</h2><div class="phone">${p.qr_svg}<div>
+    <div>Scan with your iPhone camera${p.anywhere ? '' : ' (same Wi-Fi as this Mac)'}, then enter this PIN:</div>
+    <div class="pin" style="margin:6px 0">${esc(p.pin)}</div>
+    <div class="fine" style="margin:0">Then tap Share → <b>Add to Home Screen</b>.</div></div></div>`;
+}).catch(() => {});
+
+setInterval(tick, 500); setInterval(loadJobs, 3000); loadJobs();
+</script>
+</body>
+</html>
