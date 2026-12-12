@@ -12,13 +12,17 @@ Mac, Python 3.12/3.13 and Chrome.
 
 1. Double-click `Start First-to-Chope.command` once (answer `y` so it can wake the Mac).
 2. Drag `First-to-Chope.app` to the Dock. Click it to open the page from then on.
+3. On your phone, get the free [ntfy](https://apps.apple.com/app/ntfy/id1625396347) app
+   ([Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)), allow notifications,
+   tap + and subscribe to the topic shown on the page under "Alerts on your iPhone".
+   Hit "Send a test alert" to check.
 
 It runs in the background and survives restarts. `Stop First-to-Chope.command` turns it off.
 
 ## Phone
 
 - Page has a QR code + PIN. Scan on the same Wi-Fi, then Add to Home Screen.
-- Alerts go to the free ntfy app (topic is on the page): 1 day, 1 hour, 5 min before, and the result.
+- Alerts (via ntfy, see setup step 3): 1 day, 1 hour and 5 min before, then the result.
 
 ## Things to know
 
