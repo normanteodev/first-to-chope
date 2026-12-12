@@ -88,9 +88,9 @@ class Runner:
         except Exception as e:  # never let logging break a run
             self.say(f"(snapshot {name} failed: {e})")
 
-    async def open_browser(self, pw):
+    async def open_browser(self, pw, headless: bool | None = None):
         profile = HOME / "browser-profile"
-        kw = dict(user_data_dir=str(profile), headless=self.job.headless,
+        kw = dict(user_data_dir=str(profile), headless=self.job.headless if headless is None else headless,
                   viewport={"width": 1280, "height": 900})
         try:
             return await pw.chromium.launch_persistent_context(channel="chrome", **kw)
@@ -225,12 +225,31 @@ class Runner:
             await page.wait_for_timeout(40)
         return "/confirmation" in page.url
 
+    @staticmethod
+    def queue_from(body) -> str | None:
+        """The real site puts each passenger's queue number (e.g. "SQY-1") in
+        the retrieval answer."""
+        try:
+            nums = [p.get("queueNumber") for p in (body or {}).get("data", {}).get("passengers", [])]
+            nums = [n for n in nums if n]
+            return ", ".join(dict.fromkeys(nums)) or None
+        except Exception:
+            return None
+
     async def read_confirmation(self, page):
-        await page.wait_for_load_state("networkidle")
-        text = await page.locator("body").inner_text()
-        m = re.search(r"Queue[:\s#]*\s*(\d+)", text, re.I)
-        self.result.queue_number = m.group(1) if m else None
-        await self.snapshot(page, "confirmation")
+        """Best effort: the page never goes fully quiet (tracking scripts), so
+        wait briefly for text, never for the network."""
+        text = ""
+        try:
+            await page.wait_for_load_state("domcontentloaded", timeout=10_000)
+            await page.wait_for_timeout(1500)
+            text = await page.locator("body").inner_text(timeout=5_000)
+            m = re.search(r"\b([A-Z]{2,4}-\d+)\b", text) or re.search(r"Queue[:\s#No.]*\s*(\d+)", text, re.I)
+            if m and not self.result.queue_number:
+                self.result.queue_number = m.group(1)
+            await self.snapshot(page, "confirmation")
+        except Exception as e:
+            self.say(f"(couldn't read the confirmation page: {str(e)[:60]})")
         return text
 
     # ------------------------------------------------------------ main flows
@@ -336,7 +355,7 @@ class Runner:
             from playwright.async_api import async_playwright
             try:
                 async with async_playwright() as pw:
-                    ctx = await self.open_browser(pw)
+                    ctx = await self.open_browser(pw, headless=True)  # a check: no window to close by mistake
                     page = ctx.pages[0] if ctx.pages else await ctx.new_page()
                     try:
                         await self.fill_form(page)
@@ -447,7 +466,29 @@ class Runner:
             await self.snapshot(page, "retrieval-failed")
             raise RuntimeError(f"The site said: {err}")
 
-        # 4. passenger details -> queue number
+        # 4. queue number. The site usually hands it out with the retrieval
+        #    itself; then the chope is done, whatever happens to the window after.
+        secs = (self.result.after_open_ms or 0) / 1000
+
+        def done():
+            q = self.result.queue_number
+            self.result.ok, self.result.stage = True, "done"
+            self.result.message = f"Queue {q}" if q else "In the queue (see screenshot)"
+            self.say(f"Done. {self.result.message}")
+            nt.notify(f"✅ Choped! {self.result.message}",
+                      f"{label}: sent {secs:.3f}s after the queue opened. Faster than any finger.")
+
+        self.result.queue_number = self.queue_from(body)
+        if self.result.queue_number:
+            done()
+            try:  # keep a screenshot of the confirmation, if it comes
+                await page.wait_for_url(re.compile("/confirmation"), timeout=20_000)
+                await self.read_confirmation(page)
+            except Exception:
+                pass
+            return
+
+        # Otherwise: passenger details -> confirmation page.
         self.result.stage = "continuing"
         if not job.auto_continue:
             self.result.ok, self.result.message = True, "Retrieved. Finish the steps in the browser now."
@@ -455,13 +496,7 @@ class Runner:
         elif not await self.press_through(page):
             raise RuntimeError("Did not reach the confirmation page in 60s")
         await self.read_confirmation(page)
-        self.result.ok, self.result.stage = True, "done"
-        q = self.result.queue_number
-        secs = (self.result.after_open_ms or 0) / 1000
-        self.result.message = f"Queue #{q}" if q else "In the queue (see screenshot)"
-        self.say(f"Done. {self.result.message}")
-        nt.notify(f"✅ Choped! {self.result.message}" ,
-                  f"{label}: sent {secs:.3f}s after the queue opened. Faster than any finger.")
+        done()
 
     async def check(self) -> Result:
         """One retrieval right now. Before the window, the site answers with the

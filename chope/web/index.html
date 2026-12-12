@@ -231,6 +231,7 @@ async function api(path, opts = {}) {
 }
 const notice = (el, html, kind = '') => { $(el).innerHTML = html ? `<div class="notice ${kind}">${html}</div>` : ''; };
 
+const qtxt = q => 'Queue ' + (/^\d+$/.test(q) ? '#' : '') + esc(q);
 function current() {
   return { booking_ref: $('ref').value.trim().toUpperCase(), origin: $('origin').value.trim().toUpperCase(), departure_local: $('dep').value, ...extra };
 }
@@ -351,7 +352,7 @@ async function loadJobs() {
   $('jobs').innerHTML = jobs.map(j => {
     const f = j.flight, opens = new Date(j.window.queue_opens_utc);
     const live = ['warming','armed','continuing'].includes(j.status);
-    const chip = j.test && j.status === 'done' ? 'Test passed' : j.status === 'done' && j.queue_number ? `Queue #${esc(j.queue_number)}` : (LABEL[j.status] || esc(j.status));
+    const chip = j.test && j.status === 'done' ? 'Test passed' : j.status === 'done' && j.queue_number ? qtxt(j.queue_number) : (LABEL[j.status] || esc(j.status));
     const dep = f.departure_local ? asDate(f.departure_local) : null;
     const line = j.test ? 'Lid-shut test · nothing is pressed' : [fno(f.flight_no), routeTxt(f), dep ? when(dep) : ''].filter(Boolean).join(' · ');
     const pax = (f.passengers || []).map(esc).join(', ');
@@ -393,7 +394,7 @@ function renderWin(jobs) {
   const f = recent.flight;
   const secs = recent.after_open_ms != null ? `${(recent.after_open_ms / 1000).toFixed(3)} seconds` : 'moments';
   $('win').innerHTML = `<div class="win"><span class="bolt">⚡</span><div>
-    <div class="h">Choped! ${recent.queue_number ? 'Queue #' + esc(recent.queue_number) : "You're in the queue"}</div>
+    <div class="h">Choped! ${recent.queue_number ? qtxt(recent.queue_number) : "You're in the queue"}</div>
     <div class="s">${esc(f.booking_ref)} · ${[fno(f.flight_no), routeTxt(f)].filter(Boolean).join(' · ')}<br>Sent ${secs} after opening. Faster than any finger.</div>
   </div></div>`;
 }
