@@ -129,6 +129,7 @@ def _parse_dt(s: str) -> datetime | None:
 RE_PAX = re.compile(r"^(MSTR|MISS|MRS|MDM|MR|MS|DR)\.?\s*([A-Z][A-Z' -]{2,})$")
 
 
+RE_NAME_LABEL = re.compile(r"^(Name\(s\)|Names?|Traveller|Passengers?)\s*:\s*", re.I)
 RE_NAME_PART = re.compile(r"^[A-Z][A-Z' -]+$")
 NOT_NAME = {"CHECK-IN", "CHECKIN", "CABIN", "SEAT", "MEAL", "SCOOTPLUS", "ECONOMY"}
 
@@ -138,7 +139,11 @@ def _passengers(rows: list[str]) -> list[str]:
     an all-capitals line right under a name is joined onto it."""
     names = []
     for i, row in enumerate(rows):
-        first = row.split("   ")[0].strip().upper()
+        cells = [c.strip() for c in row.split("   ")]
+        first = RE_NAME_LABEL.sub("", cells[0]).strip()
+        if not first and len(cells) > 1:  # "Traveller:   MR ..." in two cells
+            first = cells[1]
+        first = first.upper()
         m = RE_PAX.match(first)
         if not m:
             continue
@@ -151,7 +156,7 @@ def _passengers(rows: list[str]) -> list[str]:
             else:
                 break
         name = f"{m.group(1).title()} {' '.join(' '.join(parts).split()).title()}"
-        if name not in names:
+        if name.replace(" ", "").lower() not in [n.replace(" ", "").lower() for n in names]:
             names.append(name)
     return names
 
@@ -269,6 +274,40 @@ def parse_rows_loose(rows: list[str], today: date | None = None) -> list[Flight]
     return flights
 
 
+def parse_table(boxes: list[Box], rows: list[str]) -> list[Flight]:
+    """myIDTravel's email: a table with columns Flightno, Date, From, Dept*,
+    To, Arrv*. Underlined links shift the baseline, so the cells are read
+    left to right by position rather than as text rows."""
+    head = next((b for b in boxes if re.search(r"Flight\s*no", b[2], re.I)), None)
+    if not head:
+        return []
+    end = next((b[1] for b in sorted(boxes, key=lambda b: b[1])
+                if b[1] > head[1] and re.search(r"times are local", b[2], re.I)), head[1] + 200)
+    # one table row per flight number found under the header
+    starts = sorted(b[1] for b in boxes if head[1] + 5 < b[1] < end and re.match(r"TR\s*\d", b[2]))
+    flights = []
+    for k, y0 in enumerate(starts):
+        y1 = starts[k + 1] - 5 if k + 1 < len(starts) else end
+        cells = " ".join(t for _x, _y, t in sorted(b for b in boxes if y0 - 25 <= b[1] < y1))
+        fno = RE_TR.search(cells.upper())
+        dm = re.search(r"\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b", cells)
+        codes = re.findall(r"\b([A-Z]{3})\b", cells)
+        tm = RE_TIME.search(cells[dm.end():] if dm else cells)
+        if not (fno and dm and codes and tm):
+            continue
+        try:
+            dep = datetime(int(dm.group(3)), int(dm.group(2)), int(dm.group(1)), int(tm.group(1)), int(tm.group(2)))
+        except ValueError:
+            continue
+        flights.append(Flight(
+            booking_ref=_booking_ref(rows) or "", flight_no=f"TR{_flight_digits(fno.group(1))}",
+            origin=codes[0], destination=codes[1] if len(codes) > 1 else None,
+            departure_local=dep.isoformat(timespec="minutes"), passengers=_passengers(rows)))
+    return flights
+
+
 def parse_file(path: str | Path) -> list[Flight]:
-    rows = read_rows(path)
-    return parse_rows(rows) or parse_rows_loose(rows)
+    path = Path(path)
+    boxes = _pdf_boxes(path) if path.suffix.lower() == ".pdf" else _ocr_boxes(str(path))
+    rows = rows_from_boxes(boxes)
+    return parse_rows(rows) or parse_table(boxes, rows) or parse_rows_loose(rows)
