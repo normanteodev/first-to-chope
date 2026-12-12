@@ -203,7 +203,9 @@ def parse_rows(rows: list[str]) -> list[Flight]:
 RE_ROUTE = re.compile(r"\b([A-Z]{3})\s*[-\u2013\u2014>]+\s*([A-Z]{3})\b")
 RE_TR = re.compile(r"\bTR\s*(\d+)\s*(?:[|lI!/]\s*\d+)?")
 RE_DAYMON = re.compile(r"\b(\d{1,2})\s+([A-Za-z]{3,9})\b(?:\s+(\d{4}))?")
-RE_TIME = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
+RE_TIME = re.compile(r"\b(\d{1,2})[:.](\d{2})\b(?:\s*([AaPp])\.?[Mm]\b)?")
+# Mail-app summary cards: "SIN   2h 15m   SGN"
+RE_ROUTE_ENDS = re.compile(r"^([A-Z]{3})\s{3}.*\s{3}([A-Z]{3})$")
 RE_BARE_REF = re.compile(r"^[A-Z0-9]{6}$")
 NOT_REF = {"SCOOT", "UPCOMING", "TICKET"}
 
@@ -239,10 +241,10 @@ def parse_rows_loose(rows: list[str], today: date | None = None) -> list[Flight]
     global_pax = _passengers(rows)
     flights = []
     for i, row in enumerate(rows):
-        route = RE_ROUTE.search(row)
+        route = RE_ROUTE.search(row) or RE_ROUTE_ENDS.match(row.strip())
         if not route or route.group(1) == route.group(2):
             continue
-        near = rows[max(0, i - 1):i + 4]
+        near = [row] + rows[i + 1:i + 4] + rows[max(0, i - 4):i][::-1]
         fno = next((m for r in near for m in [RE_TR.search(r.upper())] if m), None)
         dm = tm = None
         for r in rows[i:i + 4]:
@@ -254,7 +256,9 @@ def parse_rows_loose(rows: list[str], today: date | None = None) -> list[Flight]
         day, month = int(dm.group(1)), MONTHS[dm.group(2)[:3].lower()]
         year = int(dm.group(3)) if dm.group(3) else _guess_year(day, month, today)
         try:
-            dep = datetime(year, month, day, int(tm.group(1)), int(tm.group(2)))
+            hh = int(tm.group(1)) % 12 + (12 if (tm.group(3) or "").lower() == "p" else 0) \
+                if tm.group(3) else int(tm.group(1))
+            dep = datetime(year, month, day, hh, int(tm.group(2)))
         except ValueError:
             continue
         # The ref and name sit just above each booking in a list.
