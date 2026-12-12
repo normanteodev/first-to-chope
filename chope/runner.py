@@ -303,20 +303,24 @@ class Runner:
             nt.stay_awake_lid_closed(True)
             try:
                 async with async_playwright() as pw:
-                    ctx = await self.open_browser(pw)
-                    page = ctx.pages[0] if ctx.pages else await ctx.new_page()
+                    self._pw = pw
+                    self._ctx = ctx = await self.open_browser(pw)
+                    self._page = ctx.pages[0] if ctx.pages else await ctx.new_page()
                     try:
-                        await self._shoot(page, fire_at, label)
+                        await self._shoot(self._page, fire_at, label)
                     except Exception as e:
                         self.result.stage, self.result.message = "failed", str(e)
                         self.say(f"FAILED: {e}")
-                        await self.snapshot(page, "failed")
+                        await self.snapshot(self._page, "failed")
                         nt.notify(f"Chope didn't work: {label}", f"Chope it by hand now. ({str(e)[:120]})", urgent=True)
                     finally:
                         (self.run_dir / "result.json").write_text(json.dumps(self.result.__dict__, indent=2))
                         if not job.headless:
                             await asyncio.sleep(60)  # leave it on screen briefly
-                        await ctx.close()
+                        try:
+                            await self._ctx.close()
+                        except Exception:
+                            pass
             finally:
                 nt.stay_awake_lid_closed(False)
         return self.result
@@ -358,6 +362,21 @@ class Runner:
             nt.notify(f"✅ {name} to chope: {label}",
                       f"{what} {clock_txt} Fires at {fires_txt} sharp.")
 
+    async def _reopen(self):
+        """The chope window was closed (by hand, or Chrome quit): open a fresh one."""
+        try:
+            page = await self._ctx.new_page()
+        except Exception:
+            try:
+                await self._ctx.close()
+            except Exception:
+                pass
+            self._ctx = await self.open_browser(self._pw)
+            page = self._ctx.pages[0] if self._ctx.pages else await self._ctx.new_page()
+        self._page = page
+        self.say("The chope window was closed, so it was opened again")
+        return page
+
     async def _shoot(self, page, fire_at, label):
         job = self.job
         # 2. pre-warm: load the site and fill the form. If the internet isn't
@@ -370,6 +389,12 @@ class Runner:
                 break
             except Exception as e:
                 left = self.clock.until(fire_at)
+                if page.is_closed() or not getattr(self, "_ctx", None) or "closed" in str(e):
+                    try:
+                        page = await self._reopen()
+                        continue
+                    except Exception as e2:
+                        e = e2
                 self.say(f"Not ready yet ({str(e)[:80]}), retrying")
                 if left < 30 and not warned:
                     warned = True
@@ -385,6 +410,13 @@ class Runner:
 
         # 3. the shot
         self.result.stage = "armed"
+        # Wait, but watch the window: if it gets closed, reopen and refill it.
+        while self.clock.until(fire_at) > 4:
+            if page.is_closed() and self.clock.until(fire_at) > 10:
+                page = await self._reopen()
+                await self.fill_form(page)
+                await self.aim(page)
+            await asyncio.sleep(min(1.0, max(0.05, self.clock.until(fire_at) - 4)))
         await self.clock.sleep_until(fire_at - timedelta(seconds=3))
         if await self.dismiss_session_expired(page):
             await self.fill_form(page)
