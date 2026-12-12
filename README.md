@@ -6,8 +6,6 @@ Upload a screenshot of the booking (Scoot itinerary, Scoot email, myIDTravel pag
 It reads the ref, airport and time, works out when the queue opens (3h before departure),
 and presses Retrieve the moment it opens. Usually within 2 ms.
 
-Note: automating this may go against staff travel rules. Use at your own risk.
-
 ## Setup
 
 Mac, Python 3.12/3.13 and Chrome.
@@ -24,7 +22,11 @@ It runs in the background and survives restarts. `Stop First-to-Chope.command` t
 
 ## Things to know
 
-- Mac must be on and online at chope time. Lid shut is fine, it wakes itself.
+- Mac has to be on (asleep is ok) and plugged in or charged. Not shut down.
+- Lid shut is fine. It schedules wake-ups through `pmset` and keeps the Mac awake
+  with the lid closed from ~20 min before each chope, plus a few min around each heads-up.
+  Then it goes back to normal sleep.
+- Needs internet at chope time (known Wi-Fi or hotspot). Mac in a bag with no Wi-Fi = no chope.
 - About 90 s before, a Chrome window pops up. Leave it.
 - Logs and screenshots of every run: `~/.first-to-chope/runs/`
 
