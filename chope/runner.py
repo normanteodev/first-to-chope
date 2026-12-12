@@ -352,17 +352,30 @@ class Runner:
         except Exception:
             pass  # not a blocker: the Mac's own clock is then used
         if full:
+            # Same real Chrome window as the chope itself (a hidden one gets
+            # held up by the site's bot check). Two tries before any alarm.
             from playwright.async_api import async_playwright
-            try:
-                async with async_playwright() as pw:
-                    ctx = await self.open_browser(pw, headless=True)  # a check: no window to close by mistake
-                    page = ctx.pages[0] if ctx.pages else await ctx.new_page()
-                    try:
-                        await self.fill_form(page)
-                    finally:
-                        await ctx.close()
-            except Exception as e:
-                problems.append(f"chope page didn't load ({str(e)[:60]})")
+            err = None
+            for attempt in range(2):
+                try:
+                    async with async_playwright() as pw:
+                        ctx = await self.open_browser(pw)
+                        page = ctx.pages[0] if ctx.pages else await ctx.new_page()
+                        try:
+                            await self.fill_form(page)
+                            err = None
+                        finally:
+                            try:
+                                await ctx.close()
+                            except Exception:
+                                pass
+                    break
+                except Exception as e:
+                    err = e
+                    self.say(f"5-min check try {attempt + 1} didn't load ({str(e)[:60]})")
+                    await asyncio.sleep(5)
+            if err:
+                problems.append("Scoot's page didn't load on two tries")
         else:
             ok = await asyncio.to_thread(_site_reachable)
             if not ok:
