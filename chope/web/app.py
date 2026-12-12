@@ -254,6 +254,9 @@ def _sync(rec: dict):
 
 @app.on_event("startup")
 async def _restore():
+    # Undo any "stay awake with the lid shut" left on by a run that was
+    # interrupted (restart, crash). Runs that need it switch it back on.
+    nt.stay_awake_lid_closed(False)
     if not JOBS_FILE.exists():
         return
     for rec in json.loads(JOBS_FILE.read_text()):

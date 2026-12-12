@@ -235,6 +235,12 @@ class Runner:
 
     # ------------------------------------------------------------ main flows
     async def run(self) -> Result:
+        try:
+            return await self._run()
+        finally:  # also when cancelled or restarted mid-wait
+            nt.stay_awake_lid_closed(False)
+
+    async def _run(self) -> Result:
         from playwright.async_api import async_playwright
         job = self.job
         label = job.label or job.booking_ref
