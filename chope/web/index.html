@@ -75,6 +75,9 @@
   .u:focus { outline:none; border-bottom-width:2.5px; padding-bottom:9px; }
   textarea.u { font-size:16px; line-height:1.5; resize:vertical; min-height:60px; }
 
+  .picks { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+  .pick { text-align:left; font:inherit; font-weight:600; padding:12px 14px; border-radius:12px; border:1.5px solid var(--edge); background:#fff; cursor:pointer; }
+  .pick.on { border-color:var(--ink); background:var(--yellow); }
   .notice { border-radius:12px; padding:14px 16px; font-size:14px; line-height:1.5; background:#fff; border-left:4px solid var(--ink); }
   .card .notice { background: var(--pale); }
   .notice.ok { border-left-color: var(--green); }
@@ -261,17 +264,27 @@ function tick() { if (opensUtc) $('countdown').textContent = left(opensUtc - Dat
 function showFields(on) { $('fields').hidden = !on; $('editBtn').textContent = on ? 'Done editing' : 'Edit details'; }
 
 function busy(on) { $('drop').classList.toggle('busy', on); $('dropIdle').hidden = on; $('dropBusy').hidden = !on; }
+function pickFlight(f) {
+  $('ref').value = f.booking_ref; $('origin').value = f.origin; $('dep').value = f.departure_local;
+  extra = { flight_no: f.flight_no, destination: f.destination, passengers: f.passengers || [] };
+  $('pax').value = extra.passengers.join('\n');
+  showFields(!f.booking_ref);
+}
 async function upload(file) {
   notice('parseMsg', ''); busy(true);
   const fd = new FormData(); fd.append('file', file);
   try {
     const { flights } = await api('/api/parse', { method:'POST', body: fd });
-    const f = flights[0];
-    $('ref').value = f.booking_ref; $('origin').value = f.origin; $('dep').value = f.departure_local;
-    extra = { flight_no: f.flight_no, destination: f.destination, passengers: f.passengers || [] };
-    $('pax').value = extra.passengers.join('\n');
-    showFields(false);
-    if (flights.length > 1) notice('parseMsg', `This confirmation has ${flights.length} flights. Showing the first one. Use <b>Edit details</b> for another.`);
+    pickFlight(flights[0]);
+    if (flights.length > 1) {
+      const fmt = f => `${esc(f.booking_ref)} · ${esc(f.flight_no)} ${esc(f.origin)}–${esc(f.destination || '')} · ${new Date(f.departure_local).toLocaleDateString(undefined, { day:'numeric', month:'short' })}`;
+      notice('parseMsg', `Found ${flights.length} flights. Which one?<div class="picks">${flights.map((f, i) =>
+        `<button class="pick${i ? '' : ' on'}" data-i="${i}">${fmt(f)}</button>`).join('')}</div>`);
+      document.querySelectorAll('.pick').forEach(b => b.onclick = () => {
+        document.querySelectorAll('.pick').forEach(x => x.classList.toggle('on', x === b));
+        pickFlight(flights[+b.dataset.i]); refreshWindow();
+      });
+    }
   } catch (e) {
     notice('parseMsg', esc(e.message), 'err');
     extra = { flight_no:'', destination:null, passengers:[] }; $('pax').value = '';

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, asdict, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 MONTHS = {m: i for i, m in enumerate(
@@ -190,5 +190,85 @@ def parse_rows(rows: list[str]) -> list[Flight]:
     return flights
 
 
+# ------------------------------------------------- myIDTravel and other layouts
+# myIDTravel shows each booking as: ref, name, "TR100 | 789   SIN - CAN",
+# "13 December   05:20 - 09:30 | 4h 10m" (no year). Its booking-confirmation
+# page has "Booking Reference: C86G7P", "MR ...", "TR552  SIN - SGN",
+# "12 Dec  13:30 - 14:45". The reader often sees the "|" as a "1" or drops it.
+RE_ROUTE = re.compile(r"\b([A-Z]{3})\s*[-\u2013\u2014>]+\s*([A-Z]{3})\b")
+RE_TR = re.compile(r"\bTR\s*(\d+)\s*(?:[|lI!/]\s*\d+)?")
+RE_DAYMON = re.compile(r"\b(\d{1,2})\s+([A-Za-z]{3,9})\b(?:\s+(\d{4}))?")
+RE_TIME = re.compile(r"\b(\d{1,2})[:.](\d{2})\b")
+RE_BARE_REF = re.compile(r"^[A-Z0-9]{6}$")
+NOT_REF = {"SCOOT", "UPCOMING", "TICKET"}
+
+
+def _flight_digits(raw: str) -> str:
+    d = raw
+    if len(d) > 4:            # "1001789" = "100" + "|" read as 1 + "789"
+        d = d[:-3]
+        if len(d) == 4 and d.endswith("1"):
+            d = d[:-1]
+    return d
+
+
+def _guess_year(day: int, month: int, today: date) -> int:
+    y = today.year
+    try:
+        if date(y, month, day) < today - timedelta(days=2):
+            y += 1
+    except ValueError:
+        pass
+    return y
+
+
+def _short_name(row: str) -> bool:
+    words = row.replace(".", " ").split()
+    return (len(words) >= 2 and bool(re.fullmatch(r"[A-Z][A-Z .'-]+", row))
+            and not any(w in NOT_NAME or w in ("SCOOT", "TICKETLESS") for w in words))
+
+
+def parse_rows_loose(rows: list[str], today: date | None = None) -> list[Flight]:
+    today = today or date.today()
+    global_ref = _booking_ref(rows)
+    global_pax = _passengers(rows)
+    flights = []
+    for i, row in enumerate(rows):
+        route = RE_ROUTE.search(row)
+        if not route or route.group(1) == route.group(2):
+            continue
+        near = rows[max(0, i - 1):i + 4]
+        fno = next((m for r in near for m in [RE_TR.search(r.upper())] if m), None)
+        dm = tm = None
+        for r in rows[i:i + 4]:
+            r2 = RE_ROUTE.sub(" ", r)
+            dm = dm or next((m for m in RE_DAYMON.finditer(r2) if MONTHS.get(m.group(2)[:3].lower())), None)
+            tm = tm or RE_TIME.search(r2)
+        if not (dm and tm):
+            continue
+        day, month = int(dm.group(1)), MONTHS[dm.group(2)[:3].lower()]
+        year = int(dm.group(3)) if dm.group(3) else _guess_year(day, month, today)
+        try:
+            dep = datetime(year, month, day, int(tm.group(1)), int(tm.group(2)))
+        except ValueError:
+            continue
+        # The ref and name sit just above each booking in a list.
+        ref, pax = global_ref, list(global_pax)
+        for r in reversed(rows[max(0, i - 6):i]):
+            t = r.strip().upper()
+            if not pax and _short_name(t):
+                pax = [t.title()]
+            if RE_BARE_REF.match(t) and re.search(r"[A-Z]", t) and t not in NOT_REF:
+                ref = ref if global_ref else t
+                break
+        flights.append(Flight(
+            booking_ref=ref or "",
+            flight_no=f"TR{_flight_digits(fno.group(1))}" if fno else "",
+            origin=route.group(1), destination=route.group(2),
+            departure_local=dep.isoformat(timespec="minutes"), passengers=pax))
+    return flights
+
+
 def parse_file(path: str | Path) -> list[Flight]:
-    return parse_rows(read_rows(path))
+    rows = read_rows(path)
+    return parse_rows(rows) or parse_rows_loose(rows)
