@@ -256,7 +256,7 @@ class Runner:
             # A scheduled wake with the lid shut only lasts a few seconds before the
             # Mac dozes off again, so ask for several in the last 20 minutes: any one
             # of them is enough for us to switch sleep off and stay up.
-            wakes = [t - timedelta(minutes=1) for t, _ in checkpoints] + \
+            wakes = [t - timedelta(minutes=m) for t, _ in checkpoints for m in (3, 2, 1)] + \
                     [warm_at - timedelta(minutes=m) for m in (20, 15, 11, 8, 5, 3, 2)]
             woke = [nt.schedule_wake(local(t)) for t in wakes if self.clock.until(t) > 60]
             if woke:
@@ -272,13 +272,26 @@ class Runner:
                     holding = True  # from here on, a shut lid won't put it back to sleep
                     self.say("Mac will now stay awake even with the lid shut" if nt.stay_awake_lid_closed(True) else
                              "Couldn't keep the Mac awake with the lid shut (run Start First-to-Chope again and answer y)")
-                while checkpoints and self.clock.until(checkpoints[0][0]) <= 0:
-                    t, name = checkpoints.pop(0)
-                    if self.clock.until(t) > -600:  # skip ones missed by >10 min (Mac was off)
-                        await self.heads_up(name, label, fires_txt, full=(name == "5 min"))
-                # Short naps near the end: the Mac's own timers pause while it is
-                # asleep, so we must notice a brief wake-up within seconds.
-                step = 2 if left < HOLD_AWAKE_S + 25 * 60 else 20
+                # Heads-ups. Around each one the Mac is kept awake for a few
+                # minutes (a lid-shut wake-up otherwise lasts only seconds). If the
+                # Mac slept through one anyway, it is sent late, saying so, rather
+                # than skipped.
+                due = [c for c in checkpoints if self.clock.until(c[0]) <= 0]
+                if due:
+                    checkpoints = [c for c in checkpoints if c not in due]
+                    t, name = due[-1]
+                    late = -self.clock.until(t)
+                    await self.heads_up(name, label, fires_txt, full=(name == "5 min"),
+                                        late_min=round(late / 60) if late > 120 else 0)
+                    if not holding:
+                        nt.stay_awake_lid_closed(False)
+                near = checkpoints and self.clock.until(checkpoints[0][0]) < 4 * 60
+                if near and not holding:
+                    nt.stay_awake_lid_closed(True)  # stay up through this heads-up
+                # Short naps near a heads-up or the chope: the Mac's own timers
+                # pause while it is asleep, so we must notice a wake-up within seconds.
+                close = left < HOLD_AWAKE_S + 25 * 60 or (checkpoints and self.clock.until(checkpoints[0][0]) < 10 * 60)
+                step = 2 if close else 20
                 await asyncio.sleep(min(left, step, max(1, self.clock.until(checkpoints[0][0]) if checkpoints else step)))
 
             nt.stay_awake_lid_closed(True)
@@ -302,7 +315,7 @@ class Runner:
                 nt.stay_awake_lid_closed(False)
         return self.result
 
-    async def heads_up(self, name, label, fires_txt, full=False):
+    async def heads_up(self, name, label, fires_txt, full=False, late_min=0):
         """Check that everything works, then tell the phone. Silence = act."""
         problems = []
         try:
@@ -333,7 +346,9 @@ class Runner:
                       f"Problem: {'; '.join(problems)}. Fix it or chope by hand at {fires_txt}.", urgent=True)
         else:
             what = "Chope page loaded and your details filled in." if full else "Online and the chope site is reachable."
-            self.say(f"Heads-up {name}: all good")
+            if late_min:
+                what = f"(Sent {late_min} min late: the Mac was asleep.) " + what
+            self.say(f"Heads-up {name}: all good" + (f", {late_min} min late" if late_min else ""))
             nt.notify(f"✅ {name} to chope: {label}",
                       f"{what} {clock_txt} Fires at {fires_txt} sharp.")
 
