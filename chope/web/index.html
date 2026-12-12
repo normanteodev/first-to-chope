@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>First-to-Chope</title>
+<title>First-to-Chope · Standby, first in line</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -122,6 +122,11 @@
 
   footer { text-align:center; font-size:13px; color:var(--muted); padding: 28px 0 calc(28px + env(safe-area-inset-bottom)); }
   footer b { color:var(--ink); }
+  footer .upd { display:block; margin-top:6px; font-size:12px; }
+  .lede { font-size:15px; line-height:1.5; color:var(--muted); margin:0 0 20px; max-width:34em; }
+  .lede .kpi { display:inline-block; font-weight:800; color:var(--ink); background:var(--yellow); border-radius:999px; padding:2px 10px; margin-right:4px; font-variant-numeric: tabular-nums; }
+  .lede #record b { color:var(--ink); }
+  .cd { font-variant-numeric: tabular-nums; }
   [hidden] { display:none !important; }
   @media (min-width:700px) { main { padding-top:40px; } h1 { font-size:38px; } }
 </style>
@@ -131,6 +136,7 @@
 
 <main>
   <h1>Standby,<br>first in line.</h1>
+  <p class="lede"><span class="kpi">⚡ 0.002 s</span> Presses Retrieve within two thousandths of a second of the queue opening. <span id="record"></span></p>
 
   <div id="win" hidden></div>
 
@@ -198,7 +204,7 @@
 
   <section class="card soft" id="phoneCard" hidden></section>
 </main>
-<footer>Built by <b>Norman</b></footer>
+<footer>Built by <b>Norman</b><span class="upd" id="updated"></span></footer>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -260,7 +266,10 @@ async function refreshWindow() {
     $('opens').hidden = false; notice('flightMsg', ''); tick();
   } catch (e) { $('opens').hidden = true; notice('flightMsg', esc(e.message), 'err'); }
 }
-function tick() { if (opensUtc) $('countdown').textContent = left(opensUtc - Date.now()); }
+function tick() {
+  if (opensUtc) $('countdown').textContent = left(opensUtc - Date.now());
+  document.querySelectorAll('.cd').forEach(el => { el.textContent = left(+el.dataset.t - Date.now()); });
+}
 
 function showFields(on) { $('fields').hidden = !on; $('editBtn').textContent = on ? 'Done editing' : 'Edit details'; }
 
@@ -356,8 +365,8 @@ async function loadJobs() {
     const dep = f.departure_local ? asDate(f.departure_local) : null;
     const line = j.test ? 'Lid-shut test · nothing is pressed' : [fno(f.flight_no), routeTxt(f), dep ? when(dep) : ''].filter(Boolean).join(' · ');
     const pax = (f.passengers || []).map(esc).join(', ');
-    const qline = j.test ? (j.status === 'waiting' ? `Runs ${when(opens)} · ${left(opens - Date.now())}` : `Ran ${when(opens)}`)
-      : (j.status === 'waiting' ? `Queue opens ${when(opens)} · ${left(opens - Date.now())}` : `Queue opened ${when(opens)}`);
+    const qline = j.test ? (j.status === 'waiting' ? `Runs ${when(opens)} · <span class="cd" data-t="${opens.getTime()}">${left(opens - Date.now())}</span>` : `Ran ${when(opens)}`)
+      : (j.status === 'waiting' ? `Queue opens ${when(opens)} · <span class="cd" data-t="${opens.getTime()}">${left(opens - Date.now())}</span>` : `Queue opened ${when(opens)}`);
     const canHand = !j.test && ['waiting','failed','missed','cancelled'].includes(j.status);
     return `<div class="run">
       <div class="run-head"><span class="run-ref">${esc(f.booking_ref)}</span>
@@ -407,6 +416,9 @@ async function removeJob(id, active) {
 
 if (matchMedia('(pointer: coarse)').matches) $('dropHint').textContent = 'Tap to pick a screenshot from Photos';
 api('/api/setup').then(st => {
+  if (st.updated_utc) $('updated').textContent = 'Updated ' + new Date(st.updated_utc).toLocaleString(undefined, { day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' });
+  if (st.record && st.record.after_open_ms != null)
+    $('record').innerHTML = `Last real chope: <b>${(Math.abs(st.record.after_open_ms) / 1000).toFixed(4)} s</b>${st.record.queue ? ', ' + qtxt(st.record.queue) : ''}.`;
   $('topic').textContent = st.ntfy_topic;
   if (st.is_mac) {
     $('power').hidden = false;

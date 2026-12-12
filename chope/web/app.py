@@ -249,7 +249,29 @@ def _sync(rec: dict):
         rec.update(queue_number=res.queue_number, message=res.message or rec.get("message", ""),
                    fired_at_utc=res.fired_at_utc, retrieval_ms=res.retrieval_ms, attempts=res.attempts,
                    after_open_ms=res.after_open_ms)
+        if rec["status"] == "done" and res.ok and not rec.get("test") and res.after_open_ms is not None:
+            _record(rec)
     _save()
+
+
+RECORD_FILE = Path.home() / ".first-to-chope" / "record.json"
+
+
+def _record(rec: dict):
+    """Remember the latest real chope's speed for the headline."""
+    try:
+        RECORD_FILE.write_text(json.dumps({
+            "after_open_ms": rec["after_open_ms"], "ref": rec["flight"]["booking_ref"],
+            "queue": rec.get("queue_number"), "when_utc": rec.get("fired_at_utc")}))
+    except Exception:
+        pass
+
+
+def _updated() -> str:
+    """When this copy of the app was last updated: newest file in it."""
+    root = Path(__file__).resolve().parent.parent
+    newest = max(f.stat().st_mtime for f in root.rglob("*") if f.is_file() and "__pycache__" not in f.parts)
+    return datetime.fromtimestamp(newest, timezone.utc).isoformat()
 
 
 @app.on_event("startup")
@@ -408,7 +430,12 @@ def reminder(job_id: str):
 
 @app.get("/api/setup")
 def setup():
-    return {"ntfy_topic": nt.topic(), "power_ready": nt.power_ready(), "is_mac": nt.IS_MAC}
+    try:
+        record = json.loads(RECORD_FILE.read_text())
+    except Exception:
+        record = None
+    return {"ntfy_topic": nt.topic(), "power_ready": nt.power_ready(), "is_mac": nt.IS_MAC,
+            "updated_utc": _updated(), "record": record}
 
 
 @app.post("/api/test-alert")
