@@ -123,9 +123,12 @@
   footer { text-align:center; font-size:13px; color:var(--muted); padding: 28px 0 calc(28px + env(safe-area-inset-bottom)); }
   footer b { color:var(--ink); }
   footer .upd { display:block; margin-top:6px; font-size:12px; }
-  .lede { font-size:15px; line-height:1.5; color:var(--muted); margin:0 0 20px; max-width:34em; }
-  .lede .kpi { display:inline-block; font-weight:800; color:var(--ink); background:var(--yellow); border-radius:999px; padding:2px 10px; margin-right:4px; font-variant-numeric: tabular-nums; }
-  .lede #record b { color:var(--ink); }
+  .stats { display:flex; gap:0; margin: 4px 0 24px; }
+  .stat { flex:1; padding: 2px 0; }
+  .stat + .stat { border-left:1.5px solid rgba(0,0,0,.12); padding-left:18px; margin-left:18px; }
+  .stat .num { font-size:30px; font-weight:800; letter-spacing:-.02em; line-height:1; font-variant-numeric: tabular-nums; }
+  .stat .num small { font-size:16px; font-weight:700; margin-left:2px; }
+  .stat .lbl { font-size:13px; color:var(--muted); margin-top:6px; line-height:1.35; }
   .cd { font-variant-numeric: tabular-nums; }
   [hidden] { display:none !important; }
   @media (min-width:700px) { main { padding-top:40px; } h1 { font-size:38px; } }
@@ -136,7 +139,10 @@
 
 <main>
   <h1>Standby,<br>first in line.</h1>
-  <p class="lede"><span class="kpi">⚡ 0.002 s</span> Presses Retrieve within two thousandths of a second of the queue opening. <span id="record"></span></p>
+  <div class="stats">
+    <div class="stat"><div class="num">0.002<small>s</small></div><div class="lbl">after the queue opens</div></div>
+    <div class="stat" id="record" hidden></div>
+  </div>
 
   <div id="win" hidden></div>
 
@@ -418,7 +424,7 @@ if (matchMedia('(pointer: coarse)').matches) $('dropHint').textContent = 'Tap to
 api('/api/setup').then(st => {
   if (st.updated_utc) $('updated').textContent = 'Updated ' + new Date(st.updated_utc).toLocaleString(undefined, { day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' });
   if (st.record && st.record.after_open_ms != null)
-    $('record').innerHTML = `Last real chope: <b>${(Math.abs(st.record.after_open_ms) / 1000).toFixed(4)} s</b>${st.record.queue ? ', ' + qtxt(st.record.queue) : ''}.`;
+    { $('record').innerHTML = `<div class="num">${(Math.abs(st.record.after_open_ms) / 1000).toFixed(4)}<small>s</small></div><div class="lbl">last real chope${st.record.queue ? ' · ' + esc(st.record.queue) : ''}</div>`; $('record').hidden = false; }
   $('topic').textContent = st.ntfy_topic;
   if (st.is_mac) {
     $('power').hidden = false;
