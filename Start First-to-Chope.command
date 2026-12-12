@@ -22,6 +22,7 @@ done
 
 echo "Installing First-to-Chope…"
 mkdir -p "$APP" "$HOME/.first-to-chope" "$HOME/Library/LaunchAgents"
+echo "$SRC" > "$HOME/.first-to-chope/source_dir"   # lets the app icon find this folder
 rm -rf "$APP/chope"
 cp -R "$SRC/chope" "$SRC/requirements.txt" "$APP/" || fail "Couldn't copy the app files."
 

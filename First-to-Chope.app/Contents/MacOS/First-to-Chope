@@ -1,0 +1,29 @@
+#!/bin/bash
+# First-to-Chope app icon: opens the page. If the code in this folder changed,
+# it installs the update first, quietly. Anything that needs your answer
+# (first-time setup) opens the Start window in Terminal instead.
+LABEL="com.firsttochope.app"
+APP="$HOME/Library/Application Support/First-to-Chope"
+HERE="$(cd "$(dirname "$0")/../../.." && pwd)"
+SRC="$HERE"
+[ -d "$SRC/chope" ] || SRC="$(cat "$HOME/.first-to-chope/source_dir" 2>/dev/null)"
+START="$SRC/Start First-to-Chope.command"
+say() { osascript -e "display notification \"$1\" with title \"First-to-Chope\"" >/dev/null 2>&1; }
+running() { curl -s -o /dev/null --max-time 2 http://127.0.0.1:8765/; }
+
+# Already running the latest code: just open the page. Never restarts it,
+# so a chope that's about to fire isn't interrupted.
+if running && diff -rq -x __pycache__ "$SRC/chope" "$APP/chope" >/dev/null 2>&1; then
+  open http://127.0.0.1:8765; exit 0
+fi
+
+# First-time setup, or something missing: use the Start window (it asks questions).
+if [ ! -f "$START" ] || [ ! -x "$APP/.venv/bin/python" ] || ! sudo -n /usr/bin/pmset -g >/dev/null 2>&1; then
+  open -a Terminal "$START"; exit 0
+fi
+
+say "Updating and starting…"
+if ! bash "$START" </dev/null >"$HOME/.first-to-chope/launcher.log" 2>&1; then
+  osascript -e 'display dialog "First-to-Chope could not start. Open the Start window to see why?" buttons {"Cancel","Open"} default button "Open"' >/dev/null 2>&1 \
+    && open -a Terminal "$START"
+fi
