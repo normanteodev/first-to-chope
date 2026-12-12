@@ -112,9 +112,16 @@
   details pre { white-space:pre-wrap; margin:8px 0 0; font: 12px/1.5 ui-monospace, Menlo, monospace; }
   .empty { color:var(--muted); margin:0; }
 
-  ol.steps { margin:0; padding-left:20px; display:flex; flex-direction:column; gap:10px; }
-  ol.steps li { padding-left:4px; }
-  .code { display:inline-block; font: 600 13px ui-monospace, Menlo, monospace; background:#fff; border:1px solid var(--edge); padding:3px 9px; border-radius:7px; user-select:all; margin-top:4px; }
+  ol.steps { list-style:none; margin:0; padding:0; counter-reset:st; display:flex; flex-direction:column; gap:14px; font-size:15px; line-height:1.45; }
+  ol.steps > li { counter-increment:st; position:relative; padding-left:34px; }
+  ol.steps > li::before { content:counter(st); position:absolute; left:0; top:-1px; width:22px; height:22px; border-radius:50%; background:var(--ink); color:#fff; font-size:12px; font-weight:700; display:grid; place-items:center; }
+  ol.steps > li:has(> .ghost)::before { top:9px; }
+  .topic { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .code { display:inline-block; font: 600 13px ui-monospace, Menlo, monospace; background:#fff; border:1px solid var(--edge); padding:7px 10px; border-radius:8px; user-select:all; overflow-wrap:anywhere; }
+  .hint { font-size:13px; color:var(--muted); margin-top:6px; }
+  .mini { font:inherit; font-size:13px; font-weight:700; padding:7px 12px; border-radius:8px; border:1.5px solid var(--ink); background:transparent; cursor:pointer; }
+  .ghost { font:inherit; font-size:14px; font-weight:700; padding:9px 16px; border-radius:999px; border:1.5px solid var(--ink); background:transparent; cursor:pointer; }
+  .ghost:hover, .mini:hover { background:var(--yellow); }
   .fine { color:var(--muted); font-size:13px; line-height:1.5; margin:16px 0 0; }
   .phone { display:flex; gap:18px; align-items:center; }
   .phone svg { width:112px; height:112px; flex:none; background:#fff; border-radius:10px; padding:6px; }
@@ -185,10 +192,12 @@
     <h2>Alerts on your iPhone</h2>
     <ol class="steps">
       <li>Install the free <a href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">ntfy</a> app and allow notifications.</li>
-      <li>Tap <b>+</b> and subscribe to<br><span class="code" id="topic">…</span><br>Leave <b>Use another server</b> off.</li>
-      <li><button class="textbtn" id="testAlert">Send a test alert</button></li>
+      <li>Tap <b>+</b> and subscribe to this topic:
+        <div class="topic"><span class="code" id="topic">…</span><button class="mini" id="copyTopic">Copy</button></div>
+        <div class="hint">Leave “Use another server” off.</div></li>
+      <li><button class="ghost" id="testAlert">Send a test alert</button></li>
     </ol>
-    <p class="fine">You'll get a heads-up 1 day, 1 hour and 5 minutes before each chope, each one after a real check, then the result. If the 5-minute one doesn't arrive, chope it yourself.</p>
+    <p class="fine">Heads-ups 1 day, 1 hour and 5 min before each chope, then the result. No 5&#8209;min heads-up? Chope it yourself.</p>
     <p class="fine" id="power" hidden></p>
   </section>
 
@@ -196,10 +205,11 @@
     <h2>Test it with the lid shut</h2>
     <ol class="steps">
       <li>Tap <b>Start a 10-minute test</b> below.</li>
-      <li>Shut the laptop lid (keep it plugged in or charged, and near Wi-Fi it knows).</li>
-      <li>In about 10 minutes you should get <b>"✅ Lid-shut test passed"</b> on your iPhone. It wakes the Mac, loads Scoot's page and fills the form with a dummy reference, but presses nothing.</li>
+      <li>Shut the lid. Keep it charged and near Wi-Fi it knows.</li>
+      <li>In about 10 min your phone should get <b>“✅ Lid-shut test passed”</b>.</li>
     </ol>
-    <div style="margin-top:16px"><button class="textbtn" id="testRun">Start a 10-minute test</button></div>
+    <p class="fine">It wakes the Mac, loads Scoot's page and fills in a dummy ref. Nothing is pressed.</p>
+    <div style="margin-top:16px"><button class="ghost" id="testRun">Start a 10-minute test</button></div>
     <div id="testMsg" class="stack" style="margin-top:14px"></div>
   </section>
 
@@ -434,6 +444,11 @@ $('testRun').onclick = async () => {
     notice('testMsg', `Test scheduled for <b>${when(new Date(r.window.queue_opens_utc))}</b>. Shut the lid now and wait for the alert on your iPhone.`, 'ok');
     loadJobs();
   } catch (e) { notice('testMsg', esc(e.message), 'err'); }
+};
+$('copyTopic').onclick = async () => {
+  try { await navigator.clipboard.writeText($('topic').textContent); $('copyTopic').textContent = 'Copied'; }
+  catch (e) { $('copyTopic').textContent = 'Select it'; }
+  setTimeout(() => $('copyTopic').textContent = 'Copy', 1800);
 };
 $('testAlert').onclick = async () => {
   const r = await api('/api/test-alert', { method:'POST' }).catch(e => ({ ok:false, message:String(e) }));
