@@ -386,7 +386,7 @@ async function loadJobs() {
       <div class="run-line">${line}</div>
       ${pax ? `<div class="run-meta">${pax}</div>` : ''}
       <div class="run-meta">${qline}</div>
-      ${j.status === 'done' && j.after_open_ms != null && !j.test ? `<div class="fast">⚡ Sent ${(j.after_open_ms / 1000).toFixed(3)}s after the queue opened</div>` : ''}
+      ${j.status === 'done' && j.after_open_ms != null && !j.test ? `<div class="fast">⚡ Sent ${(j.after_open_ms / 1000).toFixed(4)}s after the queue opened</div>` : ''}
       ${j.status === 'waiting' && !j.reminder && j.reminder_msg ? `<div class="run-meta">Reminder: ${esc(j.reminder_msg)}</div>` : ''}
       ${j.message && !['waiting','done'].includes(j.status) ? `<div class="run-meta">${esc(j.message)}</div>` : ''}
       ${((j.status === 'waiting' && !j.test) || canHand) ? `<div class="run-actions">
@@ -412,7 +412,7 @@ function renderWin(jobs) {
   $('win').hidden = !recent;
   if (!recent) return;
   const f = recent.flight;
-  const secs = recent.after_open_ms != null ? `${(recent.after_open_ms / 1000).toFixed(3)} seconds` : 'moments';
+  const secs = recent.after_open_ms != null ? `${(recent.after_open_ms / 1000).toFixed(4)} seconds` : 'moments';
   $('win').innerHTML = `<div class="win"><span class="bolt">⚡</span><div>
     <div class="h">Choped! ${recent.queue_number ? qtxt(recent.queue_number) : "You're in the queue"}</div>
     <div class="s">${esc(f.booking_ref)} · ${[fno(f.flight_no), routeTxt(f)].filter(Boolean).join(' · ')}<br>Sent ${secs} after opening. Faster than any finger.</div>

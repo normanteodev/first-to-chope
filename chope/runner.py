@@ -489,7 +489,7 @@ class Runner:
             self.result.message = f"Queue {q}" if q else "In the queue (see screenshot)"
             self.say(f"Done. {self.result.message}")
             nt.notify(f"✅ Choped! {self.result.message}",
-                      f"{label}: sent {secs:.3f}s after the queue opened. Faster than any finger.")
+                      f"{label}: sent {secs:.4f}s after the queue opened. Faster than any finger.")
 
         self.result.queue_number = self.queue_from(body)
         if self.result.queue_number:
