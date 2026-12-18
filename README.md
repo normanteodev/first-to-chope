@@ -22,6 +22,8 @@ It runs in the background and survives restarts. `Stop First-to-Chope.command` t
 ## Phone
 
 - Page has a QR code + PIN. Scan on the same Wi-Fi, then Add to Home Screen.
+- Away from home: save the booking screenshot or PDF into iCloud Drive > First-to-Chope
+  (Files app on the phone). The Mac picks it up and ntfy tells you it's set.
 - Alerts (via ntfy, see setup step 3): 1 day, 1 hour and 5 min before, then the result.
 
 ## Things to know

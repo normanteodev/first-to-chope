@@ -323,45 +323,68 @@ async def arm(f: FlightIn):
 
 
 # ------------------------------------------------------------ background checks
-# Inbox: a booking file put in ~/.first-to-chope/inbox (e.g. while you're away)
-# is read and set to chope, and the phone is told what happened.
+# Inbox: a booking file saved to iCloud Drive > First-to-Chope (e.g. from your
+# phone while you're away) is read and set to chope, and the phone is told
+# what happened. ~/.first-to-chope/inbox works the same way.
 INBOX = Path.home() / ".first-to-chope" / "inbox"
+ICLOUD = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
 INBOX_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".heic", ".webp"}
 
 
-async def _inbox_once():
-    INBOX.mkdir(parents=True, exist_ok=True)
-    for path in sorted(INBOX.iterdir()):
-        if not path.is_file() or path.suffix.lower() not in INBOX_TYPES:
-            continue
-        if datetime.now().timestamp() - path.stat().st_mtime < 5:
-            continue  # still being copied in
-        lines, ok = [], False
+def _inboxes() -> list[Path]:
+    dirs = [INBOX]
+    if ICLOUD.is_dir():
+        dirs.append(ICLOUD / "First-to-Chope")
+    for d in dirs:
         try:
-            flights = await asyncio.to_thread(parse_file, str(path))
-        except Exception as e:
-            flights, lines = [], [f"Couldn't read {path.name} ({e})."]
-        if not flights and not lines:
-            lines = [f"Couldn't find a flight in {path.name}."]
-        for fl in flights:
-            d = fl.to_dict()
-            name = f"{d['booking_ref']} {d['flight_no']} {d['origin']}-{d.get('destination') or ''}".strip(" -")
-            try:
-                rec = await _arm(FlightIn(**{k: v for k, v in d.items() if k in FlightIn.model_fields}))
-                ok = True
-                opens = datetime.fromisoformat(rec["window"]["queue_opens_utc"]).astimezone(airport_tz(d["origin"]))
-                lines.append(f"{name}: set. Chopes {opens:%a %-d %b, %H:%M} {d['origin']} time.")
-            except HTTPException as e:
-                lines.append(f"{name}: {e.detail}")
-            except Exception as e:
-                lines.append(f"{name}: {e}")
-        dest = INBOX / ("done" if ok else "failed")
-        dest.mkdir(exist_ok=True)
-        try:
-            path.rename(dest / path.name)
+            d.mkdir(parents=True, exist_ok=True)
         except Exception:
-            path.unlink(missing_ok=True)
-        nt.notify("📥 Booking added" if ok else "⚠️ Booking not added", "\n".join(lines), urgent=not ok)
+            pass
+    return [d for d in dirs if d.is_dir()]
+
+
+async def _inbox_once():
+    for box in _inboxes():
+        for path in sorted(box.iterdir()):
+            if path.name.endswith(".icloud"):  # not downloaded yet: ask for it
+                try:
+                    subprocess.run(["brctl", "download", str(path)], capture_output=True, timeout=10)
+                except Exception:
+                    pass
+                continue
+            if path.is_file() and path.suffix.lower() in INBOX_TYPES and not path.name.startswith("."):
+                await _take(path)
+
+
+async def _take(path: Path):
+    if datetime.now().timestamp() - path.stat().st_mtime < 5:
+        return  # still being copied in
+    lines, ok = [], False
+    try:
+        flights = await asyncio.to_thread(parse_file, str(path))
+    except Exception as e:
+        flights, lines = [], [f"Couldn't read {path.name} ({e})."]
+    if not flights and not lines:
+        lines = [f"Couldn't find a flight in {path.name}."]
+    for fl in flights:
+        d = fl.to_dict()
+        name = f"{d['booking_ref']} {d['flight_no']} {d['origin']}-{d.get('destination') or ''}".strip(" -")
+        try:
+            rec = await _arm(FlightIn(**{k: v for k, v in d.items() if k in FlightIn.model_fields}))
+            ok = True
+            opens = datetime.fromisoformat(rec["window"]["queue_opens_utc"]).astimezone(airport_tz(d["origin"]))
+            lines.append(f"{name}: set. Chopes {opens:%a %-d %b, %H:%M} {d['origin']} time.")
+        except HTTPException as e:
+            lines.append(f"{name}: {e.detail}")
+        except Exception as e:
+            lines.append(f"{name}: {e}")
+    dest = path.parent / ("Added" if ok else "Not added")
+    dest.mkdir(exist_ok=True)
+    try:
+        path.rename(dest / path.name)
+    except Exception:
+        path.unlink(missing_ok=True)
+    nt.notify("📥 Booking added" if ok else "⚠️ Booking not added", "\n".join(lines), urgent=not ok)
 
 
 LOW_BATT = (20, 10)  # warn once at each of these, until it's plugged in again
