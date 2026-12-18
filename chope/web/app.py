@@ -24,7 +24,7 @@ from pydantic import BaseModel
 from ..itinerary import parse_file
 from .. import notify as nt
 from ..runner import Job, Runner
-from ..timing import TrueClock, queue_window
+from ..timing import TrueClock, airport_tz, queue_window
 
 app = FastAPI(title="First-to-Chope")
 JOBS: dict[str, dict] = {}
@@ -292,8 +292,12 @@ async def _restore():
     _save()
 
 
-@app.post("/api/arm")
-async def arm(f: FlightIn):
+@app.on_event("startup")
+async def _start_background():
+    asyncio.create_task(_background())
+
+
+async def _arm(f: FlightIn) -> dict:
     f.booking_ref, f.origin = f.booking_ref.strip().upper(), f.origin.strip().upper()
     try:
         w = queue_window(f.origin, f.departure_local)
@@ -310,7 +314,91 @@ async def arm(f: FlightIn):
     _start(rec)
     rec["reminder"], rec["reminder_msg"] = await asyncio.to_thread(_add_reminder, rec)
     _save()
-    return _public(rec)
+    return rec
+
+
+@app.post("/api/arm")
+async def arm(f: FlightIn):
+    return _public(await _arm(f))
+
+
+# ------------------------------------------------------------ background checks
+# Inbox: a booking file put in ~/.first-to-chope/inbox (e.g. while you're away)
+# is read and set to chope, and the phone is told what happened.
+INBOX = Path.home() / ".first-to-chope" / "inbox"
+INBOX_TYPES = {".pdf", ".png", ".jpg", ".jpeg", ".heic", ".webp"}
+
+
+async def _inbox_once():
+    INBOX.mkdir(parents=True, exist_ok=True)
+    for path in sorted(INBOX.iterdir()):
+        if not path.is_file() or path.suffix.lower() not in INBOX_TYPES:
+            continue
+        if datetime.now().timestamp() - path.stat().st_mtime < 5:
+            continue  # still being copied in
+        lines, ok = [], False
+        try:
+            flights = await asyncio.to_thread(parse_file, str(path))
+        except Exception as e:
+            flights, lines = [], [f"Couldn't read {path.name} ({e})."]
+        if not flights and not lines:
+            lines = [f"Couldn't find a flight in {path.name}."]
+        for fl in flights:
+            d = fl.to_dict()
+            name = f"{d['booking_ref']} {d['flight_no']} {d['origin']}-{d.get('destination') or ''}".strip(" -")
+            try:
+                rec = await _arm(FlightIn(**{k: v for k, v in d.items() if k in FlightIn.model_fields}))
+                ok = True
+                opens = datetime.fromisoformat(rec["window"]["queue_opens_utc"]).astimezone(airport_tz(d["origin"]))
+                lines.append(f"{name}: set. Chopes {opens:%a %-d %b, %H:%M} {d['origin']} time.")
+            except HTTPException as e:
+                lines.append(f"{name}: {e.detail}")
+            except Exception as e:
+                lines.append(f"{name}: {e}")
+        dest = INBOX / ("done" if ok else "failed")
+        dest.mkdir(exist_ok=True)
+        try:
+            path.rename(dest / path.name)
+        except Exception:
+            path.unlink(missing_ok=True)
+        nt.notify("📥 Booking added" if ok else "⚠️ Booking not added", "\n".join(lines), urgent=not ok)
+
+
+LOW_BATT = (20, 10)  # warn once at each of these, until it's plugged in again
+_batt_warned: set[int] = set()
+
+
+def _battery_once():
+    b = nt.battery_level()
+    if not b:
+        return
+    pct, state = b
+    if state != "discharging":
+        _batt_warned.clear()
+        return
+    due = [t for t in LOW_BATT if pct <= t and t not in _batt_warned]
+    if not due:
+        return
+    _batt_warned.update(t for t in LOW_BATT if pct <= t)
+    msg = "Plug in your Mac, or it can't chope."
+    soon = [r for r in JOBS.values() if r.get("status") in ACTIVE and not r.get("test")]
+    if soon:
+        nxt = min(soon, key=lambda r: r["window"]["queue_opens_utc"])
+        msg += f" Next chope: {nxt['flight']['booking_ref']}, {nxt['window']['queue_opens_sgt']}."
+    nt.notify(f"🪫 Mac battery low ({pct}%)", msg, urgent=True)
+
+
+async def _background():
+    tick = 0
+    while True:
+        try:
+            await _inbox_once()
+            if tick % 10 == 0:  # every 5 min
+                await asyncio.to_thread(_battery_once)
+        except Exception:
+            pass
+        tick += 1
+        await asyncio.sleep(30)
 
 
 def _reminder_title(rec: dict) -> str:

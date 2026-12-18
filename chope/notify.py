@@ -28,23 +28,31 @@ def topic() -> str:
     return TOPIC_FILE.read_text().strip()
 
 
-def battery() -> str:
-    """The Mac's battery, e.g. "Mac 🔋 82% charging". Empty if unknown."""
+def battery_level() -> tuple[int, str] | None:
+    """(percent, state) from macOS, e.g. (82, "discharging"). None if unknown."""
     if not IS_MAC:
-        return ""
+        return None
     try:
         import re
         out = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=5).stdout
         m = re.search(r"(\d+)%;\s*([a-zA-Z ]+?);", out)
         if not m:
-            return "Mac 🔌 plugged in" if "AC Power" in out else ""
-        pct, state = int(m.group(1)), m.group(2).strip().lower()
-        icon = "🪫" if pct <= 20 and state == "discharging" else "🔋"
-        note = {"charging": " charging", "charged": " full", "finishing charge": " charging",
-                "ac attached": " plugged in"}.get(state, "")
-        return f"Mac {icon} {pct}%{note}"
+            return None
+        return int(m.group(1)), m.group(2).strip().lower()
     except Exception:
+        return None
+
+
+def battery() -> str:
+    """The Mac's battery, e.g. "Mac 🔋 82% charging". Empty if unknown."""
+    b = battery_level()
+    if not b:
         return ""
+    pct, state = b
+    icon = "🪫" if pct <= 20 and state == "discharging" else "🔋"
+    note = {"charging": " charging", "charged": " full", "finishing charge": " charging",
+            "ac attached": " plugged in"}.get(state, "")
+    return f"Mac {icon} {pct}%{note}"
 
 
 def push(title: str, message: str, urgent: bool = False) -> tuple[bool, str]:
