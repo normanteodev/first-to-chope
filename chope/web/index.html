@@ -459,9 +459,10 @@ api('/api/phone').then(p => {
   if (!p.enabled) return;
   $('phoneCard').hidden = false;
   $('phoneCard').innerHTML = `<h2>Use it on your iPhone</h2><div class="phone">${p.qr_svg}<div>
-    <div>Scan with your iPhone camera${p.anywhere ? '' : ' (same Wi-Fi as this Mac)'}, then enter this PIN:</div>
+    <div>Scan with your iPhone camera, then enter this PIN:</div>
     <div class="pin" style="margin:6px 0">${esc(p.pin)}</div>
-    <div class="fine" style="margin:0">Then tap Share → <b>Add to Home Screen</b>.</div></div></div>`;
+    <div class="fine" style="margin:0">Then tap Share → <b>Add to Home Screen</b>.</div>
+    ${p.anywhere ? '' : '<div class="fine" style="margin:8px 0 0"><b>Only works on the same Wi-Fi as this Mac.</b> Away from home, save bookings to iCloud Drive › First-to-Chope.</div>'}</div></div>`;
 }).catch(() => {});
 
 setInterval(tick, 500); setInterval(loadJobs, 3000); loadJobs();
