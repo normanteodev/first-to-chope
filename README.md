@@ -30,7 +30,7 @@ It runs in the background and survives restarts. `Stop First-to-Chope.command` t
 ## Alerts
 
 - 1 day, 1 hour and 5 min before, then the result. Each one ends with the Mac's battery.
-- Pings you to plug in the Mac at 20% and 10%.
+- Pings you to plug in the Mac at 20% and 10%, only when a chope is within 12 hours.
 - Make a folder called Status in iCloud Drive > First-to-Chope to get the battery and next chopes.
 
 ## Things to know

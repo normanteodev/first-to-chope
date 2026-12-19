@@ -444,15 +444,19 @@ def _battery_once():
     if state != "discharging":
         _batt_warned.clear()
         return
+    # Only bother you when a chope is coming up within 12 hours.
+    soon = [r for r in JOBS.values() if r.get("status") in ACTIVE and not r.get("test")]
+    if not soon:
+        return
+    nxt = min(soon, key=lambda r: r["window"]["queue_opens_utc"])
+    if datetime.fromisoformat(nxt["window"]["queue_opens_utc"]) - datetime.now(timezone.utc) > timedelta(hours=12):
+        return
     due = [t for t in LOW_BATT if pct <= t and t not in _batt_warned]
     if not due:
         return
     _batt_warned.update(t for t in LOW_BATT if pct <= t)
-    msg = "Plug in your Mac, or it can't chope."
-    soon = [r for r in JOBS.values() if r.get("status") in ACTIVE and not r.get("test")]
-    if soon:
-        nxt = min(soon, key=lambda r: r["window"]["queue_opens_utc"])
-        msg += f" Next chope: {nxt['flight']['booking_ref']}, {nxt['window']['queue_opens_sgt']}."
+    msg = (f"Plug in your Mac, or it can't chope. "
+           f"Next chope: {nxt['flight']['booking_ref']}, {nxt['window']['queue_opens_sgt']}.")
     nt.notify(f"🪫 Mac battery low ({pct}%)", msg, urgent=True)
 
 
