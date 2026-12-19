@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import secrets
+import shutil
 import socket
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -369,14 +370,45 @@ def _status(path: Path):
     nt.notify("📊 First-to-Chope status", "Next chopes:\n" + "\n".join(lines) if lines else "No chopes set.")
 
 
+_TRIES: dict[str, int] = {}
+
+
+def _local_copy(path: Path) -> Path:
+    """Copy to a temp file first. A file that iCloud hasn't fully downloaded
+    yet can't be read; ask iCloud for it and raise so we try again later."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        try:
+            subprocess.run(["brctl", "download", str(path)], capture_output=True, timeout=10)
+        except Exception:
+            pass
+        raise
+    tmp = Path(tempfile.mkdtemp()) / ("booking" + path.suffix.lower())
+    tmp.write_bytes(data)
+    return tmp
+
+
 async def _take(path: Path):
     if datetime.now().timestamp() - path.stat().st_mtime < 5:
         return  # still being copied in
     lines, ok = [], False
     try:
-        flights = await asyncio.to_thread(parse_file, str(path))
-    except Exception as e:
-        flights, lines = [], [f"Couldn't read {path.name} ({e})."]
+        local = await asyncio.to_thread(_local_copy, path)
+    except OSError as e:
+        _TRIES[path.name] = _TRIES.get(path.name, 0) + 1
+        if _TRIES[path.name] < 20:  # about 10 min of waiting for iCloud
+            return
+        local, lines = None, [f"Couldn't open {path.name} ({e})."]
+    _TRIES.pop(path.name, None)
+    flights = []
+    if local:
+        try:
+            flights = await asyncio.to_thread(parse_file, str(local))
+        except Exception as e:
+            lines = [f"Couldn't read {path.name} ({type(e).__name__}: {e})."]
+        finally:
+            shutil.rmtree(local.parent, ignore_errors=True)
     if not flights and not lines:
         lines = [f"Couldn't find a flight in {path.name}."]
     for fl in flights:
