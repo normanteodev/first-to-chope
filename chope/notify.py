@@ -24,7 +24,8 @@ IS_MAC = platform.system() == "Darwin"
 def topic() -> str:
     HOME.mkdir(parents=True, exist_ok=True)
     if not TOPIC_FILE.exists():
-        TOPIC_FILE.write_text("chope-" + secrets.token_urlsafe(12).replace("_", "x").replace("-", "y").lower())
+        # Own short tag per install, so two people's alerts never mix.
+        TOPIC_FILE.write_text("firsttochope-" + secrets.token_hex(3))
     return TOPIC_FILE.read_text().strip()
 
 
