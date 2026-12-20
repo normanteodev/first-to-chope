@@ -353,21 +353,8 @@ async def _inbox_once():
                 except Exception:
                     pass
                 continue
-            if path.is_dir() and path.name.strip().lower() in ("status", "battery"):
-                await asyncio.to_thread(_status, path)
-            elif path.is_file() and path.suffix.lower() in INBOX_TYPES and not path.name.startswith("."):
+            if path.is_file() and path.suffix.lower() in INBOX_TYPES and not path.name.startswith("."):
                 await _take(path)
-
-
-def _status(path: Path):
-    """A folder named Status (made from the phone's Files app): reply with
-    the battery (added to every alert) and the next chopes, then remove it."""
-    import shutil
-    shutil.rmtree(path, ignore_errors=True)
-    soon = sorted((r for r in JOBS.values() if r.get("status") in ACTIVE and not r.get("test")),
-                  key=lambda r: r["window"]["queue_opens_utc"])
-    lines = [f"{r['flight']['booking_ref']}: {r['window']['queue_opens_sgt']}" for r in soon[:5]]
-    nt.notify("📊 First-to-Chope status", "Next chopes:\n" + "\n".join(lines) if lines else "No chopes set.")
 
 
 _TRIES: dict[str, int] = {}

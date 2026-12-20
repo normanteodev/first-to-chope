@@ -31,14 +31,13 @@ It runs in the background and survives restarts. `Stop First-to-Chope.command` t
 
 - 1 day, 1 hour and 5 min before, then the result. Each one ends with the Mac's battery.
 - Pings you to plug in the Mac at 20% and 10%, only when a chope is within 12 hours.
-- Make a folder called Status in iCloud Drive > First-to-Chope to get the battery and next chopes.
 
 ## Things to know
 
 - Mac has to be on (asleep is ok) and plugged in or charged. Not shut down.
 - Lid shut is fine for chopes. It wakes the Mac through `pmset` and keeps it awake
   from ~20 min before each chope, plus a few min around each heads-up.
-- But a sleeping Mac won't see iCloud bookings or Status until its next wake-up. Away for a while:
+- But a sleeping Mac won't see iCloud bookings until its next wake-up. Away for a while:
   lid open, plugged in, Battery > Options > "Prevent automatic sleeping on power adapter
   when the display is off", and Charge Limit at 80% to go easy on the battery.
 - Needs internet at chope time. Mac in a bag with no Wi-Fi = no chope.
