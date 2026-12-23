@@ -34,6 +34,13 @@ GO_BUTTONS = [r"^Ok, Please proceed$", r"^Confirm$", r"^Continue$", r"^Proceed$"
 HOLD_AWAKE_S = 20 * 60   # from 20 min before warm-up, a shut lid won't put the Mac to sleep
 
 
+SITE_DOWN_MSG = "ChopeMySeat itself is down (Scoot's page says to queue at the staff travel counter)"
+
+
+class SiteDown(RuntimeError):
+    """Scoot's own maintenance page is showing."""
+
+
 @dataclass
 class Job:
     booking_ref: str
@@ -119,7 +126,16 @@ class Runner:
         # locator here is limited to what's visible.
         await page.goto(SITE, wait_until="domcontentloaded")
         pnr = page.get_by_placeholder("Enter Your Booking Reference").filter(visible=True)
-        await pnr.wait_for(timeout=30_000)
+        try:
+            await pnr.wait_for(timeout=30_000)
+        except Exception:
+            try:
+                text = (await page.locator("body").inner_text(timeout=3000)).lower()
+            except Exception:
+                text = ""
+            if "temporarily unavailable" in text or "maintenance" in text:
+                raise SiteDown(SITE_DOWN_MSG)
+            raise
         await self.dismiss_session_expired(page)
         await pnr.fill(self.job.booking_ref.upper())
 
@@ -374,7 +390,9 @@ class Runner:
                     err = e
                     self.say(f"5-min check try {attempt + 1} didn't load ({str(e)[:60]})")
                     await asyncio.sleep(5)
-            if err:
+            if isinstance(err, SiteDown):
+                problems.append(SITE_DOWN_MSG)
+            elif err:
                 problems.append("Scoot's page didn't load on two tries")
         else:
             ok = await asyncio.to_thread(_site_reachable)
@@ -428,12 +446,17 @@ class Runner:
                     except Exception as e2:
                         e = e2
                 self.say(f"Not ready yet ({str(e)[:80]}), retrying")
+                down = isinstance(e, SiteDown)
                 if left < 30 and not warned:
                     warned = True
-                    nt.notify(f"Can't reach the chope site: {label}",
-                              "The Mac has no internet or the site isn't loading. Chope by hand now.", urgent=True)
+                    if down:
+                        nt.notify(f"ChopeMySeat is down: {label}",
+                                  "Scoot's site is under maintenance. Queue at the staff travel counter.", urgent=True)
+                    else:
+                        nt.notify(f"Can't reach the chope site: {label}",
+                                  "The Mac has no internet or the site isn't loading. Chope by hand now.", urgent=True)
                 if left < 5:
-                    raise RuntimeError("Couldn't load the chope page in time")
+                    raise RuntimeError(SITE_DOWN_MSG if down else "Couldn't load the chope page in time")
                 await asyncio.sleep(5)
         await self.aim(page)
         await self.snapshot(page, "armed")
