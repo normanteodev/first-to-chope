@@ -461,7 +461,8 @@ async def _background():
 
 
 def _reminder_title(rec: dict) -> str:
-    opens = datetime.fromisoformat(rec["window"]["queue_opens_utc"]).astimezone()
+    # Time as on the departing airport's clock; the reminder still fires at the right moment.
+    opens = datetime.fromisoformat(rec["window"]["queue_opens_utc"]).astimezone(airport_tz(rec["flight"]["origin"]))
     return f"{opens:%H:%M}HRS {rec['flight']['booking_ref']} Check In"
 
 
