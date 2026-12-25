@@ -167,6 +167,7 @@
       <div class="field"><label for="origin">Departing airport</label><input class="u" id="origin" maxlength="3" autocapitalize="characters" placeholder="SIN" spellcheck="false"></div>
       <div class="field"><label for="dep">Departure (airport time)</label><input class="u" id="dep" type="datetime-local"></div>
       <div class="field"><label for="pax">Passengers, one per line</label><textarea class="u" id="pax" rows="2"></textarea></div>
+      <div class="field"><label for="lname">Last name of any passenger (Scoot asks for it)</label><input class="u" id="lname" autocapitalize="characters" spellcheck="false"></div>
     </div>
 
     <div class="opens" id="opens" hidden>
@@ -250,7 +251,7 @@ const notice = (el, html, kind = '') => { $(el).innerHTML = html ? `<div class="
 
 const qtxt = q => 'Queue ' + (/^\d+$/.test(q) ? '#' : '') + esc(q);
 function current() {
-  return { booking_ref: $('ref').value.trim().toUpperCase(), origin: $('origin').value.trim().toUpperCase(), departure_local: $('dep').value, ...extra };
+  return { booking_ref: $('ref').value.trim().toUpperCase(), origin: $('origin').value.trim().toUpperCase(), departure_local: $('dep').value, ...extra, last_name: $('lname').value.trim().toUpperCase() };
 }
 const flightBody = () => JSON.stringify(current());
 
@@ -262,13 +263,14 @@ function renderSummary() {
   if (f.flight_no) rows.push(['Flight', esc(fno(f.flight_no))]);
   if (f.departure_local) { const d = asDate(f.departure_local); rows.push(['Date', dateLong(d)], ['Departs', time(d)]); }
   if (f.passengers.length) rows.push([f.passengers.length > 1 ? 'Passengers' : 'Passenger', f.passengers.map(esc).join('<br>'), 'names']);
+  rows.push(['Last name', f.last_name ? esc(f.last_name) : '<span style="color:#b3261e">Needed. Tap Edit details</span>']);
   $('sFacts').innerHTML = rows.map(([k, v, c]) => `<dt>${k}</dt><dd class="${c || ''}">${v}</dd>`).join('');
 }
 
 async function refreshWindow() {
   renderSummary();
   const f = current();
-  $('armBtn').disabled = !(f.booking_ref.length === 6 && f.origin.length === 3 && f.departure_local);
+  $('armBtn').disabled = !(f.booking_ref.length === 6 && f.origin.length === 3 && f.departure_local && f.last_name);
   if (f.origin.length !== 3 || !f.departure_local) { $('opens').hidden = true; return; }
   try {
     const w = await api('/api/window', { method:'POST', headers:{'Content-Type':'application/json'}, body: flightBody() });
@@ -289,7 +291,8 @@ function pickFlight(f) {
   $('ref').value = f.booking_ref; $('origin').value = f.origin; $('dep').value = f.departure_local;
   extra = { flight_no: f.flight_no, destination: f.destination, passengers: f.passengers || [] };
   $('pax').value = extra.passengers.join('\n');
-  showFields(!f.booking_ref);
+  $('lname').value = (f.last_name || '').toUpperCase();
+  showFields(!f.booking_ref || !f.last_name);
 }
 async function upload(file) {
   notice('parseMsg', ''); busy(true);
@@ -308,7 +311,7 @@ async function upload(file) {
     }
   } catch (e) {
     notice('parseMsg', esc(e.message), 'err');
-    extra = { flight_no:'', destination:null, passengers:[] }; $('pax').value = '';
+    extra = { flight_no:'', destination:null, passengers:[] }; $('pax').value = ''; $('lname').value = '';
     showFields(true);
   } finally {
     busy(false);
@@ -325,7 +328,7 @@ $('drop').addEventListener('drop', e => e.dataTransfer.files[0] && upload(e.data
 document.addEventListener('paste', e => { const f = [...e.clipboardData.files][0]; if (f) upload(f); });
 
 $('editBtn').onclick = () => showFields($('fields').hidden);
-['ref','origin'].forEach(id => $(id).addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); refreshWindow(); }));
+['ref','origin','lname'].forEach(id => $(id).addEventListener('input', e => { e.target.value = e.target.value.toUpperCase(); refreshWindow(); }));
 $('dep').addEventListener('change', refreshWindow);
 $('pax').addEventListener('input', () => { extra.passengers = $('pax').value.split('\n').map(x => x.trim()).filter(Boolean); renderSummary(); });
 
@@ -385,6 +388,7 @@ async function loadJobs() {
         <button class="x" aria-label="${ACTIVE.includes(j.status) ? 'Cancel' : 'Remove'}" title="${ACTIVE.includes(j.status) ? 'Cancel' : 'Remove'}" data-x="${esc(j.id)}" data-active="${ACTIVE.includes(j.status)}">✕</button></div>
       <div class="run-line">${line}</div>
       ${pax ? `<div class="run-meta">${pax}</div>` : ''}
+      ${!j.test && j.status === 'waiting' ? `<div class="run-meta">Last name: ${f.last_name ? esc(f.last_name) : '<b style="color:#b3261e">not set</b>'} · <button class="textbtn" data-ln="${esc(j.id)}" data-cur="${esc(f.last_name || '')}">Change</button></div>` : ''}
       <div class="run-meta">${qline}</div>
       ${j.status === 'done' && j.after_open_ms != null && !j.test ? `<div class="fast">⚡ Sent ${(j.after_open_ms / 1000).toFixed(4)}s after the queue opened</div>` : ''}
       ${j.status === 'waiting' && !j.reminder && j.reminder_msg ? `<div class="run-meta">Reminder: ${esc(j.reminder_msg)}</div>` : ''}
@@ -396,6 +400,12 @@ async function loadJobs() {
       ${j.log && j.log.length ? `<details data-id="${esc(j.id)}" ${open.has(j.id) ? 'open' : ''}><summary>Activity</summary><pre>${esc(j.log.join('\n'))}</pre></details>` : ''}
     </div>`;
   }).join('');
+  document.querySelectorAll('[data-ln]').forEach(b => b.onclick = async () => {
+    const v = prompt('Last name of any passenger in this booking', b.dataset.cur);
+    if (v === null || !v.trim()) return;
+    await fetch(`/api/jobs/${b.dataset.ln}/last-name`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ last_name: v.trim() }) });
+    loadJobs();
+  });
   document.querySelectorAll('[data-manual]').forEach(b => b.onclick = () => manual(...b.dataset.manual.split('|'), 'jobsMsg'));
   document.querySelectorAll('[data-rem]').forEach(b => b.onclick = async () => {
     b.textContent = 'Adding…';

@@ -164,6 +164,7 @@ async def parse(file: UploadFile = File(...)):
     out = []
     for f in flights:
         d = f.to_dict()
+        d["last_name"] = last_name_of(f.passengers)
         try:
             d["window"] = _window(f.origin, f.departure_local)
         except ValueError as e:
@@ -194,6 +195,7 @@ class FlightIn(BaseModel):
     flight_no: str = ""
     destination: str | None = None
     passengers: list[str] = []
+    last_name: str = ""  # any passenger's last name; Scoot's form asks for it
 
 
 @app.post("/api/window")
@@ -233,7 +235,7 @@ def _start(rec: dict):
     if rec.get("test"):
         label = "Lid-shut test"
     runner = Runner(Job(booking_ref=f.booking_ref, origin=f.origin, opens_utc=w.opens_utc, label=label,
-                        last_name=last_name_of(f.passengers),
+                        last_name=f.last_name.strip() or last_name_of(f.passengers),
                         lead_ms=f.lead_ms, auto_continue=f.auto_continue, dry_run=bool(rec.get("test"))),
                     on_status=on_status)
     rec["runner"] = runner
@@ -297,6 +299,8 @@ async def _restore():
         return
     for rec in json.loads(JOBS_FILE.read_text()):
         JOBS[rec["id"]] = rec
+        if not rec["flight"].get("last_name"):  # saved before Scoot asked for it
+            rec["flight"]["last_name"] = last_name_of(rec["flight"].get("passengers", [])).upper()
         if rec.get("status") in ACTIVE:
             opens = datetime.fromisoformat(rec["window"]["queue_opens_utc"])
             if opens > datetime.now(timezone.utc) + timedelta(seconds=30):
@@ -313,6 +317,7 @@ async def _start_background():
 
 async def _arm(f: FlightIn) -> dict:
     f.booking_ref, f.origin = f.booking_ref.strip().upper(), f.origin.strip().upper()
+    f.last_name = (f.last_name.strip() or last_name_of(f.passengers)).upper()
     try:
         w = queue_window(f.origin, f.departure_local)
     except ValueError as e:
@@ -413,12 +418,14 @@ async def _take(path: Path):
         lines = [f"Couldn't find a flight in {path.name}."]
     for fl in flights:
         d = fl.to_dict()
+        d["last_name"] = last_name_of(d.get("passengers", []))
         name = f"{d['booking_ref']} {d['flight_no']} {d['origin']}-{d.get('destination') or ''}".strip(" -")
         try:
             rec = await _arm(FlightIn(**{k: v for k, v in d.items() if k in FlightIn.model_fields}))
             ok = True
             opens = datetime.fromisoformat(rec["window"]["queue_opens_utc"]).astimezone(airport_tz(d["origin"]))
-            lines.append(f"{name}: set. Chopes {opens:%a %-d %b, %H:%M} {d['origin']} time.")
+            lines.append(f"{name}: set. Chopes {opens:%a %-d %b, %H:%M} {d['origin']} time. "
+                         f"Last name: {d['last_name'] or 'none found, add it on the page'}.")
         except HTTPException as e:
             lines.append(f"{name}: {e.detail}")
         except Exception as e:
@@ -484,6 +491,22 @@ def _add_reminder(rec: dict):
     return nt.add_reminder(_reminder_title(rec), opens)
 
 
+class LastNameIn(BaseModel):
+    last_name: str
+
+
+@app.post("/api/jobs/{job_id}/last-name")
+def set_last_name(job_id: str, body: LastNameIn):
+    rec = JOBS.get(job_id)
+    if not rec:
+        raise HTTPException(404)
+    rec["flight"]["last_name"] = body.last_name.strip().upper()
+    if rec.get("runner"):
+        rec["runner"].job.last_name = rec["flight"]["last_name"]
+    _save()
+    return _public(rec)
+
+
 @app.post("/api/jobs/{job_id}/reminder")
 async def add_reminder(job_id: str):
     rec = JOBS.get(job_id)
@@ -525,10 +548,10 @@ async def open_filled(h: HandIn, request: Request):
     """Chope it yourself: on the Mac, open Scoot's page already filled in."""
     if request.client and request.client.host not in ("127.0.0.1", "::1", "localhost"):
         return {"ok": False, "message": "phone"}  # the phone does its own copy-and-open
-    names = h.passengers or next((r["flight"].get("passengers", []) for r in JOBS.values()
-                                  if r["flight"]["booking_ref"] == h.booking_ref.strip().upper()), [])
+    saved = next((r["flight"] for r in JOBS.values() if r["flight"]["booking_ref"] == h.booking_ref.strip().upper()), {})
+    last = saved.get("last_name") or last_name_of(h.passengers or saved.get("passengers", []))
     runner = Runner(Job(booking_ref=h.booking_ref.strip().upper(), origin=h.origin.strip().upper(),
-                        opens_utc=datetime.now(timezone.utc), last_name=last_name_of(names)))
+                        opens_utc=datetime.now(timezone.utc), last_name=last))
 
     async def go():
         try:
@@ -544,7 +567,7 @@ async def check(f: FlightIn):
     try:
         w = queue_window(f.origin, f.departure_local)
         runner = Runner(Job(booking_ref=f.booking_ref.strip().upper(), origin=f.origin.strip().upper(),
-                            opens_utc=w.opens_utc, last_name=last_name_of(f.passengers)))
+                            opens_utc=w.opens_utc, last_name=f.last_name.strip() or last_name_of(f.passengers)))
         res = await runner.check()
         return {"ok": True, "message": res.message}
     except Exception as e:
