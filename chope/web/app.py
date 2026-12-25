@@ -172,6 +172,18 @@ async def parse(file: UploadFile = File(...)):
     return {"flights": out}
 
 
+TITLES = {"MR", "MRS", "MS", "MISS", "MSTR", "MDM", "DR", "MX"}
+
+
+def last_name_of(passengers: list[str]) -> str:
+    """'Mr Tan Ah Kow' -> 'Kow' (Scoot lists the family name last)."""
+    for p in passengers or []:
+        words = [w for w in p.replace(",", " ").split() if w.upper().strip(".") not in TITLES]
+        if words:
+            return words[-1]
+    return ""
+
+
 class FlightIn(BaseModel):
     booking_ref: str
     origin: str
@@ -221,6 +233,7 @@ def _start(rec: dict):
     if rec.get("test"):
         label = "Lid-shut test"
     runner = Runner(Job(booking_ref=f.booking_ref, origin=f.origin, opens_utc=w.opens_utc, label=label,
+                        last_name=last_name_of(f.passengers),
                         lead_ms=f.lead_ms, auto_continue=f.auto_continue, dry_run=bool(rec.get("test"))),
                     on_status=on_status)
     rec["runner"] = runner
@@ -504,6 +517,7 @@ async def test_run(minutes: int = 10):
 class HandIn(BaseModel):
     booking_ref: str
     origin: str
+    passengers: list[str] = []
 
 
 @app.post("/api/open-filled")
@@ -511,8 +525,10 @@ async def open_filled(h: HandIn, request: Request):
     """Chope it yourself: on the Mac, open Scoot's page already filled in."""
     if request.client and request.client.host not in ("127.0.0.1", "::1", "localhost"):
         return {"ok": False, "message": "phone"}  # the phone does its own copy-and-open
+    names = h.passengers or next((r["flight"].get("passengers", []) for r in JOBS.values()
+                                  if r["flight"]["booking_ref"] == h.booking_ref.strip().upper()), [])
     runner = Runner(Job(booking_ref=h.booking_ref.strip().upper(), origin=h.origin.strip().upper(),
-                        opens_utc=datetime.now(timezone.utc)))
+                        opens_utc=datetime.now(timezone.utc), last_name=last_name_of(names)))
 
     async def go():
         try:
@@ -528,7 +544,7 @@ async def check(f: FlightIn):
     try:
         w = queue_window(f.origin, f.departure_local)
         runner = Runner(Job(booking_ref=f.booking_ref.strip().upper(), origin=f.origin.strip().upper(),
-                            opens_utc=w.opens_utc))
+                            opens_utc=w.opens_utc, last_name=last_name_of(f.passengers)))
         res = await runner.check()
         return {"ok": True, "message": res.message}
     except Exception as e:

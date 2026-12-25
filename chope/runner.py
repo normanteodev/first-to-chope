@@ -54,6 +54,7 @@ class Job:
     headless: bool = os.environ.get("CHOPE_HEADLESS") == "1"
     label: str = ""                       # e.g. "TR100 26 Dec", used in alerts
     dry_run: bool = False                 # test: do everything except press Retrieve
+    last_name: str = ""                   # any passenger's last name (the site now asks for it)
 
 
 @dataclass
@@ -138,6 +139,16 @@ class Runner:
             raise
         await self.dismiss_session_expired(page)
         await pnr.fill(self.job.booking_ref.upper())
+
+        # Newer form: "Last name of any passenger in booking".
+        last = page.get_by_role("textbox", name="Last name field").filter(visible=True)
+        self.missing_last_name = False
+        if await last.count():
+            if self.job.last_name:
+                await last.first.fill(self.job.last_name.upper())
+            else:
+                self.missing_last_name = True
+                self.say("The page asks for a passenger's last name, but none is saved for this booking")
 
         code = self.job.origin.upper()
         airport = page.locator('[aria-label="Dropdown input for home.form-departing"]').filter(visible=True)
@@ -390,6 +401,8 @@ class Runner:
                     err = e
                     self.say(f"5-min check try {attempt + 1} didn't load ({str(e)[:60]})")
                     await asyncio.sleep(5)
+            if getattr(self, "missing_last_name", False):
+                problems.append("no passenger last name saved (Scoot's page now asks for one)")
             if isinstance(err, SiteDown):
                 problems.append(SITE_DOWN_MSG)
             elif err:
